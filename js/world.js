@@ -71,18 +71,30 @@ export class World {
       else if (h < WATER_Y + 1.2) col.copy(mud).lerp(g1, 0.5);
       else {
         col.copy(g1).lerp(g2, 0.5 + 0.5 * Math.sin(x * 0.11) * Math.cos(z * 0.13));
+        const nn = Math.sin(x * 0.043 + z * 0.031) * Math.cos(z * 0.052 - x * 0.021) + 0.5 * Math.sin(x * 0.17 - z * 0.12);
+        if (nn > 0.55) col.lerp(dry, Math.min(0.55, (nn - 0.55) * 1.4));
+        const slope = Math.abs(height(x + 1.5, z) - height(x - 1.5, z)) + Math.abs(height(x, z + 1.5) - height(x, z - 1.5));
+        if (slope > 2.2) col.lerp(rock, Math.min(0.85, (slope - 2.2) * 0.5));
         if (f > 0.3) col.lerp(forest, Math.min(1, (f - 0.3) * 2));
         else if (h > 9) col.lerp(dry, Math.min(1, (h - 9) / 5));
       }
+      { const j = Math.sin(i * 12.9898) * 43758.5; col.offsetHSL(0, 0, ((j - Math.floor(j)) - 0.5) * 0.035); }
       carr[i * 3] = col.r; carr[i * 3 + 1] = col.g; carr[i * 3 + 2] = col.b;
     }
     tg.setAttribute('color', new THREE.BufferAttribute(carr, 3));
     tg.computeVertexNormals();
-    this.ground = new THREE.Mesh(tg, this.vmat);
+    // земля: поверх цветов вершин — мелкий процедурный «шум» травы и земли (в шейдере, почти бесплатно)
+    const gmat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    gmat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;\nfloat hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\nfloat gn = vn(vWp.xz * 0.35) * 0.55 + vn(vWp.xz * 1.7) * 0.3 + vn(vWp.xz * 6.0) * 0.15;\ndiffuseColor.rgb *= 0.62 + 0.7 * gn; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.08, 0.72), smoothstep(0.55, 0.8, vn(vWp.xz * 0.06)));');
+    };
+    this.ground = new THREE.Mesh(tg, gmat);
     scene.add(this.ground);
 
     // ----- Вода -----
-    this.waterMat = new THREE.MeshLambertMaterial({ color: '#3a86b0', transparent: true, opacity: 0.8 });
+    this.waterMat = new THREE.MeshPhongMaterial({ color: '#3a86b0', transparent: true, opacity: 0.88, specular: 0x3d5868, shininess: 70 });
     const water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), this.waterMat);
     water.position.y = WATER_Y; scene.add(water);
 
@@ -193,9 +205,37 @@ export class World {
       const mesh = new THREE.Mesh(carcG, this.vmat); mesh.visible = false; scene.add(mesh);
       this.carcasses.push({ mesh, active: false, x: 0, z: 0, meat: 0, max: 1, size: 1, life: 0, sp: '' });
     }
+    // ----- Густая трава вокруг игрока: сетка кустиков ездит вместе с ним -----
+    const tuft = [];
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, h = 0.45 + (i % 3) * 0.18; const b = new THREE.ConeGeometry(0.06, h, 3).translate(0, h / 2, 0).rotateZ(Math.sin(a) * 0.35).rotateX(Math.cos(a) * 0.35).translate(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12);
+      const pa = b.attributes.position, cc = new Float32Array(pa.count * 3); for (let v = 0; v < pa.count; v++) { const t = pa.getY(v) / 0.8; const c2 = new THREE.Color('#2f5e22').lerp(new THREE.Color(i % 2 ? '#9cc95a' : '#7fb648'), Math.min(1, t)); cc[v * 3] = c2.r; cc[v * 3 + 1] = c2.g; cc[v * 3 + 2] = c2.b; } b.setAttribute('color', new THREE.BufferAttribute(cc, 3)); tuft.push(b); }
+    this.carpetN = 1400; this.carpetR = 34; this.carpetCell = [1e9, 1e9];
+    this.carpet = new THREE.InstancedMesh(mergeGeometries(tuft), new THREE.MeshLambertMaterial({ vertexColors: true }), this.carpetN);
+    this.carpet.frustumCulled = false; this.carpet.count = 0; scene.add(this.carpet);
+    this.casters = [trunkM, ...crowns, rockM]; // отбрасывают тени (если телефон тянет)
+    this.ground.receiveShadow = true;
     this.mapCanvas = null;
   }
 
+  // переставить траву, когда игрок ушёл на новую клетку (4 м)
+  updateCarpet(px, pz) {
+    const cs = 4, cx = Math.round(px / cs), cz = Math.round(pz / cs);
+    if (cx === this.carpetCell[0] && cz === this.carpetCell[1]) return;
+    this.carpetCell = [cx, cz];
+    const o = this._co || (this._co = new THREE.Object3D()), R = this.carpetR, step = 1.6;
+    let n = 0;
+    for (let gx = Math.floor((px - R) / step); gx <= (px + R) / step && n < this.carpetN; gx++) for (let gz = Math.floor((pz - R) / step); gz <= (pz + R) / step && n < this.carpetN; gz++) {
+      const hsh = Math.sin(gx * 127.1 + gz * 311.7) * 43758.5453, r1 = hsh - Math.floor(hsh), r2 = (hsh * 7.13) % 1;
+      const x = gx * step + (r1 - 0.5) * step, z = gz * step + (Math.abs(r2) - 0.5) * step;
+      const d = Math.hypot(x - px, z - pz); if (d > R) continue;
+      const h = height(x, z); if (h < WATER_Y + 0.9 || h > 13 || Math.hypot(x, z) > MAP_R - 14) continue;
+      if (r1 < 0.18) continue; // проплешины
+      const s = 0.55 + Math.abs(r2) * 0.7;
+      o.position.set(x, h - 0.05, z); o.rotation.set(0, r1 * 6.28, 0); o.scale.set(s, s * (0.8 + r1 * 0.6), s); o.updateMatrix();
+      this.carpet.setMatrixAt(n++, o.matrix);
+    }
+    this.carpet.count = n; this.carpet.instanceMatrix.needsUpdate = true;
+  }
   drawPlant(p) {
     const k = 0.25 + 0.75 * p.food;
     const o = this._o || (this._o = new THREE.Object3D());

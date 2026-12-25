@@ -167,3 +167,65 @@ body.arena #v-fd, body.arena #v-wt, body.arena .vb.gr, body.arena #gr-hint { dis
 
 /* ---------- Стальная эра: кнопка установки ---------- */
 #install { width: min(320px, 100%); margin-top: 8px; padding: 9px; border-radius: 12px; border: 2px solid #7fd3e8; background: rgba(60,140,170,.18); color: #dff7ff; font: 800 14px inherit; font-family: inherit; cursor: pointer; }
+
+/* =========================================================
+   СТАЛЬНАЯ ЭРА — оформление: сталь, стекло, янтарь и циан
+   ========================================================= */
+:root { --acc: #ffb43a; --acc2: #5fd8ff; --cy: #5fd8ff; --panel: linear-gradient(160deg, rgba(34,40,48,.92), rgba(16,19,24,.94)); --line: rgba(160,210,240,.16); }
+html, body { background: #101317; font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; }
+#loading, #rotate { background: radial-gradient(ellipse at 50% 40%, #232a33, #0d1014 70%); }
+.logo, h1 { font-weight: 900; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(180deg, #ffffff 0%, #c9d3dc 45%, #7f8b97 55%, #e6edf3 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,.6)); }
+.logo span, h1 span { background: linear-gradient(180deg, #ffe2a0, #ffb43a 50%, #c46a10 52%, #ffcf70); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#lfill { background: linear-gradient(90deg, #2fa8d8, #5fd8ff, #ffb43a); box-shadow: 0 0 12px rgba(95,216,255,.6); }
+#lpct { color: var(--cy); }
+
+/* постоянная лёгкая виньетка — «киношная» картинка */
+#vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.38) 100%); }
+
+/* меню */
+#menu { background: linear-gradient(90deg, rgba(8,10,14,0) 30%, rgba(8,10,14,.6)); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); position: relative; }
+.panel::before { content: ''; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--cy), var(--acc), transparent); opacity: .8; }
+.sub { color: #a9c3d4; opacity: .9; letter-spacing: .5px; }
+.card { background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border: 1.5px solid rgba(160,210,240,.14); border-radius: 12px; padding: 4px 3px 6px; overflow: hidden; }
+.card .th { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 3px; }
+.card b { font-size: 11px; letter-spacing: .3px; }
+.card small.carn { color: #ffb08a; } .card small.herb { color: #8fe6ff; }
+.card.sel { border-color: var(--acc); background: linear-gradient(180deg, rgba(255,180,58,.22), rgba(255,180,58,.05)); box-shadow: 0 0 0 1px rgba(255,180,58,.4), 0 6px 18px rgba(255,160,40,.25); transform: translateY(-3px); }
+.stat b { background: linear-gradient(90deg, #2fa8d8, var(--cy) 60%, var(--acc)); box-shadow: 0 0 6px rgba(95,216,255,.5); }
+.stat i { height: 7px; border-radius: 4px; background: rgba(0,0,0,.5); }
+#desc p.sp { color: #ffd690; background: rgba(255,180,58,.08); border-left: 3px solid var(--acc); padding: 5px 8px; border-radius: 0 8px 8px 0; }
+.mode { border-radius: 12px !important; }
+.mode.sel { box-shadow: 0 0 0 1px rgba(255,180,58,.5), 0 0 16px rgba(255,170,40,.25); }
+#play, #again { background: linear-gradient(180deg, #ffe08a 0%, #ffb43a 48%, #e48a16 52%, #ffb43a 100%); color: #2a1600; box-shadow: 0 4px 0 #8a4c08, 0 8px 22px rgba(255,150,30,.35); text-transform: uppercase; letter-spacing: 2px; }
+#nick, .seg { border-color: rgba(160,210,240,.18); background: rgba(0,0,0,.35); }
+.seg button.on { background: rgba(95,216,255,.2); }
+
+/* HUD: стеклянная плашка состояния */
+#vitals { background: linear-gradient(135deg, rgba(14,18,23,.62), rgba(14,18,23,.25)); border: 1px solid rgba(160,210,240,.14); border-radius: 12px; padding: 7px 9px 6px; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); text-shadow: none; }
+#stage { font-size: 12px; letter-spacing: .4px; color: #e9f4fb; }
+.bar { height: 8px; border-radius: 2px; transform: skewX(-18deg); background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.12); }
+.vb.gr .bar { height: 13px; }
+.bar span { transform: skewX(18deg); letter-spacing: .4px; }
+.f.hp { background: linear-gradient(180deg, #ff9a7a, #e0402c 60%, #a82418); }
+.f.st { background: linear-gradient(180deg, #fff0a0, #ffc23a 60%, #c88a10); }
+.f.fd { background: linear-gradient(180deg, #b8ff9a, #5ad86a 60%, #2a9a40); }
+.f.wt { background: linear-gradient(180deg, #b8f0ff, #4cc8f2 60%, #1f86b8); }
+.f.gr { background: linear-gradient(90deg, #2fa8d8, #5fd8ff, #ffb43a); }
+#compass { background: linear-gradient(90deg, transparent, rgba(10,14,18,.55) 15%, rgba(10,14,18,.55) 85%, transparent); }
+#topright button { border-radius: 10px; border: 1px solid rgba(160,210,240,.25); background: rgba(12,16,20,.55); }
+#toast { top: 16%; font-size: 14px; font-weight: 700; text-shadow: none; padding: 8px 16px; border-radius: 22px; background: rgba(12,16,20,.72); border: 1px solid rgba(160,210,240,.22); box-shadow: 0 6px 20px rgba(0,0,0,.35); max-width: 60vw; }
+
+/* кнопки управления: стекло + цветное кольцо */
+.btn { border: 2px solid rgba(190,225,245,.45); background: radial-gradient(circle at 50% 35%, rgba(60,70,82,.75), rgba(16,20,25,.75)); box-shadow: 0 4px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.15); }
+.btn small { font-size: 8.5px; letter-spacing: .3px; text-transform: uppercase; }
+.btn.big { background: radial-gradient(circle at 50% 30%, rgba(255,120,80,.95), rgba(170,32,20,.88)); border: 3px solid rgba(255,200,170,.7); box-shadow: 0 0 22px rgba(255,80,40,.45), 0 6px 16px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,255,255,.25); }
+#b-sp { background: radial-gradient(circle at 50% 30%, rgba(255,210,110,.95), rgba(200,120,20,.85)); border-color: rgba(255,230,170,.75); box-shadow: 0 0 16px rgba(255,170,40,.4), 0 5px 14px rgba(0,0,0,.5); }
+#b-feed { background: radial-gradient(circle at 50% 30%, rgba(120,230,255,.9), rgba(20,120,170,.85)); border-color: #bff2ff; }
+@keyframes glow { 50% { box-shadow: 0 0 18px 4px rgba(95,216,255,.7); } }
+.btn.small.on { background: radial-gradient(circle at 50% 30%, rgba(120,230,255,.9), rgba(20,120,170,.85)); }
+#joy { background: radial-gradient(circle, rgba(95,216,255,.08), rgba(255,255,255,.05)); border: 2px solid rgba(160,210,240,.35); }
+#knob { background: radial-gradient(circle at 50% 35%, rgba(230,245,255,.8), rgba(140,180,205,.55)); box-shadow: 0 0 12px rgba(95,216,255,.4); }
+#death { background: radial-gradient(ellipse at center, rgba(20,24,30,.55), rgba(5,6,8,.85)); }
+
+#toast { max-width: 46vw; top: 19%; }

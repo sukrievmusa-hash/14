@@ -364,7 +364,7 @@ const MODELS = {
 // ---------------- Сборка ----------------
 const cache = {};
 const shadowGeo = new THREE.CircleGeometry(1, 14).rotateX(-PI / 2);
-const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false });
 
 function mergeAt(list, P, piv, limb) {
   if (!list.length) return null;
@@ -396,7 +396,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export function buildDino(key) {
   const G = geos(key), sk = G.sk, pv = sk.piv;
   const meshes = [];
-  const mesh = g => { const m = new THREE.Mesh(g, SKIN); meshes.push(m); return m; };
+  const mesh = g => { const m = new THREE.Mesh(g, SKIN); m.castShadow = true; meshes.push(m); return m; };
   const node = (parent, at, g) => { const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.order = 'YXZ'; if (g) o.add(mesh(g)); parent.add(o); return o; };
   const root = new THREE.Group();
   const body = node(root, pv.body, G.body);

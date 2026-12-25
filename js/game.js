@@ -1,10 +1,10 @@
 // СТАЛЬНАЯ ЭРА — выживание робо-ящеров в браузере.
 // Робо-ящер запускается прототипом, ищет энергию и охлаждение, апгрейдится до Прайма, дерётся или уходит от сильных.
 import * as THREE from 'three';
-import { SPECIES, SP_KEYS, STAGES, stageOf, scaleOf, massOf, statK, buildDino, animate, setHurt } from './dinos.js?v=6';
-import { World, height, depthAt, WATER_Y, MAP_R } from './world.js?v=6';
-import { connect } from './net.js?v=6';
-import { sfx, initAudio } from './sfx.js?v=6';
+import { SPECIES, SP_KEYS, STAGES, stageOf, scaleOf, massOf, statK, buildDino, animate, setHurt } from './dinos.js?v=7';
+import { World, height, depthAt, WATER_Y, MAP_R } from './world.js?v=7';
+import { connect } from './net.js?v=7';
+import { sfx, initAudio } from './sfx.js?v=7';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -23,15 +23,30 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPr
 let pixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.75);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd4f0);
 scene.fog = new THREE.Fog(0x9fd4f0, 70, 190);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.2, 200);
+const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.2, 200);
 const hemi = new THREE.HemisphereLight(0xdcefff, 0x55603a, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2); scene.add(sun); scene.add(sun.target);
+// тени: одна карта вокруг игрока, едет вместе с ним
+sun.castShadow = true; sun.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
+{ const c = sun.shadow.camera; c.left = c.bottom = -32; c.right = c.top = 32; c.near = 20; c.far = 260; }
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
+const sunOff = new THREE.Vector3(60, 90, 40);
+// небо: градиент + солнце
+const skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } };
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(170, 24, 12), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bot; uniform vec3 sunCol; uniform vec3 sunDir; varying vec3 vP;\nvoid main(){ float h = clamp(vP.y * 1.5 + 0.06, 0.0, 1.0); vec3 c = mix(bot, top, pow(h, 0.7)); float s = max(dot(normalize(vP), normalize(sunDir)), 0.0);\nc += sunCol * (pow(s, 900.0) * 3.0 + pow(s, 14.0) * 0.22); gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
+const SKY_TOP_DAY = new THREE.Color('#3f86c9'), SKY_TOP_NIGHT = new THREE.Color('#0a1226');
 const boot = window.__boot || (async () => {});
 await boot(68, 'Строю мир: холмы, реки, леса…');
 const world = new World(scene);
+for (const m of world.casters) m.castShadow = true;
 world.limit = MAP_R - 18;
 // граница арены: красная стена
 const ring = new THREE.Mesh(new THREE.CylinderGeometry(105, 105, 60, 64, 1, true), new THREE.MeshBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
@@ -49,6 +64,7 @@ const DAY_LEN = 16 * 60;
 const SKY_DAY = new THREE.Color('#9fd4f0'), SKY_SET = new THREE.Color('#e9a06a'), SKY_NIGHT = new THREE.Color('#1c2c48');
 const _sky = new THREE.Color();
 let dayK = 1, isNight = false;
+function placeSun() { const fx = focus(); world.updateCarpet(fx.x, fx.z); sun.target.position.set(fx.x, 0, fx.z); sun.position.set(fx.x + sunOff.x, sunOff.y, fx.z + sunOff.z); skyDome.position.copy(camera.position); }
 function updateSky() {
   const t = ((Date.now() / 1000) / DAY_LEN + 0.12) % 1, a = t * TAU;
   const sy = Math.sin(a), sx = Math.cos(a);
@@ -57,14 +73,17 @@ function updateSky() {
   const setK = cl(1 - Math.abs(sy) * 4) * 0.8;
   _sky.copy(SKY_NIGHT).lerp(SKY_DAY, dayK).lerp(SKY_SET, setK * dayK);
   scene.background.copy(_sky); scene.fog.color.copy(_sky);
+  skyU.bot.value.copy(_sky); skyU.top.value.copy(SKY_TOP_NIGHT).lerp(SKY_TOP_DAY, dayK).lerp(SKY_SET, setK * dayK * 0.35);
+  skyU.sunDir.value.set(sx * (dayK > 0.1 ? 1 : -1), Math.max(0.05, Math.abs(sy)), 0.45); skyU.sunCol.value.setRGB(1, 0.85 - setK * 0.3, 0.6 - setK * 0.3).multiplyScalar(dayK > 0.1 ? 1 : 0.35);
+  sunOff.set(sx * 80 * (dayK > 0.1 ? 1 : -1), 90, 40);
   const fogFar = scene.userData.far || 190;
   scene.fog.far = fogFar * (0.65 + 0.35 * dayK); scene.fog.near = scene.fog.far * 0.35;
   hemi.intensity = 0.6 + 0.55 * dayK; hemi.color.setRGB(0.55 + 0.4 * dayK, 0.65 + 0.3 * dayK, 0.9 + 0.1 * dayK);
   sun.intensity = 0.5 + 1.75 * dayK; sun.color.setRGB(1, 0.75 + 0.2 * dayK - setK * 0.2, 0.6 + 0.3 * dayK - setK * 0.3);
   if (dayK < 0.1) sun.color.setRGB(0.55, 0.65, 0.95); // лунный свет
   const fx = focus(); sun.target.position.set(fx.x, 0, fx.z);
-  sun.position.set(fx.x + sx * 80 * (dayK > 0.1 ? 1 : -1), 90, fx.z + 40);
-  world.waterMat.color.setRGB(0.12 + 0.12 * dayK, 0.3 + 0.25 * dayK, 0.45 + 0.25 * dayK);
+  placeSun();
+  world.waterMat.color.setRGB(0.06 + 0.08 * dayK, 0.2 + 0.2 * dayK, 0.32 + 0.22 * dayK);
   $('tod').textContent = isNight ? '🌙' : setK > 0.4 ? '🌅' : '☀️';
 }
 
@@ -851,7 +870,7 @@ function updateCamera(dt) {
   if (window.__dbgCam) { const c = window.__dbgCam(); camera.position.set(...c[0]); camera.lookAt(...c[1]); return; }
   if (me && playing) {
     const L = me.len(), s = me.scale;
-    const dist0 = (2.2 + L * 1.2) * camZoom, h = me.m.bodyY * s * 1.15 + 0.4;
+    const dist0 = (1.15 + L * 1.05) * camZoom, h = me.m.bodyY * s * 1.15 + 0.4;
     camTarget.set(me.x, me.y + h, me.z);
     const cp = Math.cos(camPitch);
     const cx = me.x - Math.sin(camYaw) * dist0 * cp, cz = me.z - Math.cos(camYaw) * dist0 * cp;
@@ -1007,15 +1026,37 @@ function setPreview(sp) {
   placeOnGround(preview, 1);
   preview.nextAct = 1.5;
 }
+// 3D-миниатюры роботов для карточек: рисуем один раз
+const thumbs = {};
+function makeThumbs() {
+  try {
+    const ts = new THREE.Scene(); ts.background = new THREE.Color('#1b1f25');
+    ts.add(new THREE.HemisphereLight(0xdfefff, 0x2a2a2a, 1.6));
+    const kl = new THREE.DirectionalLight(0xfff2dc, 3); kl.position.set(4, 6, 5); ts.add(kl);
+    const rl = new THREE.DirectionalLight(0x6fd0ff, 2.2); rl.position.set(-5, 2, -4); ts.add(rl);
+    const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 200), box = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
+    const pr = renderer.getPixelRatio(); renderer.setPixelRatio(1); renderer.setSize(220, 220, false);
+    for (const k of SP_KEYS) {
+      const m = buildDino(k); m.shadow.visible = false; ts.add(m.root);
+      animate({ m, S: SPECIES[k], scale: 1, spd: 0, turn: 0, rest: 0, dead: 0, act: { k: 'call', t: 0.5, d: 1.6 }, phase: 0 }, 0.016, 0.3);
+      m.root.rotation.y = -0.85; m.root.updateMatrixWorld(true);
+      box.setFromObject(m.root); box.getCenter(c); box.getSize(sz);
+      const D = Math.max(sz.x, sz.y, sz.z) * 1.55; cam.position.set(c.x + D * 0.2, c.y + D * 0.1, c.z + D); cam.lookAt(c);
+      renderer.render(ts, cam); thumbs[k] = canvas.toDataURL('image/jpeg', 0.85); ts.remove(m.root);
+    }
+    renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
+  } catch (e) { console.warn('thumbs', e); renderer.setSize(innerWidth, innerHeight); }
+}
+makeThumbs();
 function renderCards() {
   $('cards').innerHTML = SP_KEYS.map(k => {
     const S = SPECIES[k];
-    return `<button class="card ${k === chosen ? 'sel' : ''}" data-k="${k}"><span class="em">${S.emoji}</span><b>${S.name}</b><small class="${S.diet}">${S.diet === 'carn' ? '🔩 Сборщик лома' : '💎 Кристальный'}</small></button>`;
+    return `<button class="card ${k === chosen ? 'sel' : ''}" data-k="${k}">${thumbs[k] ? `<img class="th" src="${thumbs[k]}" alt="">` : `<span class="em">${S.emoji}</span>`}<b>${S.name}</b><small class="${S.diet}">${S.diet === 'carn' ? '🔩 Сборщик лома' : '💎 Кристальный'}</small></button>`;
   }).join('');
   const S = SPECIES[chosen];
   const bar = (label, v) => `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(cl(v) * 100)}%"></b></i></div>`;
   $('desc').innerHTML = `<p>${S.info}</p>
-    ${bar('Здоровье', S.hp / 1600)}${bar('Сила', S.dmg / 210)}${bar('Скорость', S.sprint / 13.5)}${bar('Рост', 8 / S.grow)}
+    ${bar('Корпус', S.hp / 1600)}${bar('Урон', S.dmg / 210)}${bar('Скорость', S.sprint / 13.5)}${bar('Апгрейд', 8 / S.grow)}
     <p class="sp">⚔️ ${S.atk} · ⚡ ${S.spec}: ${S.specInfo}</p>`;
   for (const b of document.querySelectorAll('.card')) b.onclick = () => { chosen = b.dataset.k; localStorage.setItem('era_sp', chosen); renderCards(); setPreview(chosen); };
   for (const b of document.querySelectorAll('.mode')) b.classList.toggle('sel', b.dataset.m === mode);
@@ -1163,13 +1204,15 @@ function frame() {
     sendT -= dt; if (sendT <= 0) { sendT = 0.12; sendState(); }
     saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
   }
+  placeSun();
   renderer.render(scene, camera);
   fpsAcc += dt; fpsFrames++;
   if (fpsAcc > 2) {
     const fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0;
     if (fps < 40 && pixelRatio > 0.7) {
       pixelRatio = Math.max(0.7, pixelRatio - 0.15); renderer.setPixelRatio(pixelRatio);
-      if (fps < 28) { scene.userData.far = 140; camera.far = 150; camera.updateProjectionMatrix(); }
+      if (fps < 32 && world.casters[0].castShadow) { for (const m of world.casters) m.castShadow = false; } else if (fps < 26 && sun.castShadow) { sun.castShadow = false; } // слабый телефон: без теней
+      if (fps < 28) { scene.userData.far = 140; camera.far = 150; camera.updateProjectionMatrix(); skyDome.scale.setScalar(0.82); }
     }
     $('fps').textContent = Math.round(fps) + ' FPS';
   }

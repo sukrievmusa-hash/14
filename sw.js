@@ -1,7 +1,7 @@
 // Офлайн-кэш «Стальной эры»: сначала сеть (чтобы обновления приходили сразу), без сети — из кэша.
-const C = 'steel-era-v6';
+const C = 'steel-era-v7';
 const CORE = ['./', 'index.html', 'manifest.json', 'css/style.css', 'lib/three.module.min.js?v=5', 'lib/addons/utils/BufferGeometryUtils.js',
-  'js/game.js?v=6', 'js/dinos.js?v=6', 'js/world.js?v=6', 'js/net.js?v=6', 'js/sfx.js?v=6', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'js/game.js?v=7', 'js/dinos.js?v=7', 'js/world.js?v=7', 'js/net.js?v=7', 'js/sfx.js?v=7', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
