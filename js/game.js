@@ -1,10 +1,11 @@
 // СТАЛЬНАЯ ЭРА — выживание робо-ящеров в браузере.
 // Робо-ящер запускается прототипом, ищет энергию и охлаждение, апгрейдится до Прайма, дерётся или уходит от сильных.
 import * as THREE from 'three';
-import { SPECIES, SP_KEYS, STAGES, stageOf, scaleOf, massOf, statK, buildDino, animate, setHurt } from './dinos.js?v=7';
-import { World, height, depthAt, WATER_Y, MAP_R } from './world.js?v=7';
-import { connect } from './net.js?v=7';
-import { sfx, initAudio } from './sfx.js?v=7';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SPECIES, SP_KEYS, STAGES, stageOf, scaleOf, massOf, statK, buildDino, animate, setHurt, setTint } from './dinos.js?v=8';
+import { World, height, depthAt, WATER_Y, MAP_R } from './world.js?v=8';
+import { connect } from './net.js?v=8';
+import { sfx, initAudio } from './sfx.js?v=8';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -26,6 +27,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
 scene.background = new THREE.Color(0x9fd4f0);
 scene.fog = new THREE.Fog(0x9fd4f0, 70, 190);
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.2, 200);
@@ -66,7 +68,7 @@ const _sky = new THREE.Color();
 let dayK = 1, isNight = false;
 function placeSun() { const fx = focus(); world.updateCarpet(fx.x, fx.z); sun.target.position.set(fx.x, 0, fx.z); sun.position.set(fx.x + sunOff.x, sunOff.y, fx.z + sunOff.z); skyDome.position.copy(camera.position); }
 function updateSky() {
-  const t = ((Date.now() / 1000) / DAY_LEN + 0.12) % 1, a = t * TAU;
+  const t = window.__tod ?? ((Date.now() / 1000) / DAY_LEN + 0.12) % 1, a = t * TAU;
   const sy = Math.sin(a), sx = Math.cos(a);
   dayK = cl(sy * 2.6 + 0.4);
   isNight = dayK < 0.25;
@@ -114,6 +116,63 @@ function updateParticles(dt) {
   pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
 }
 
+
+// ================= Эффекты ударов: дуга удара, кольцо, молния, цифры урона, стоп-кадр =================
+const FX_COL = { rex: 0xff5a2a, carno: 0xffa02a, deino: 0x5fe0ff, trike: 0x9aff5a, stego: 0xffc040, dryo: 0x7fe8ff };
+const arcGeo = new THREE.RingGeometry(0.55, 1, 28, 1, -PI / 2 - 1.0, 2.0).rotateX(-PI / 2);
+const ringGeo = new THREE.RingGeometry(0.82, 1, 40).rotateX(-PI / 2);
+const fxs = [];
+function fxMesh(geo, color, op) {
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  m.renderOrder = 5; scene.add(m); return m;
+}
+// дуга: видно, куда и как широко бьёт атака
+function fxSwing(a, kind) {
+  const s = a.scale, R = (a.S.reach * 0.6 + a.len() * 0.22 + 0.6) * Math.max(0.6, s) * (kind === 'around' ? 1.25 : 1);
+  const m = fxMesh(kind === 'around' ? ringGeo : arcGeo, FX_COL[a.sp] || 0xffffff, 0.85);
+  const fwd = kind === 'rear' ? -a.len() * 0.35 * s : kind === 'around' ? 0 : a.m.headPt[2] * s * 0.6;
+  m.position.set(a.x + Math.sin(a.yaw) * fwd, (a.y || 0) + a.m.bodyY * s * 0.75, a.z + Math.cos(a.yaw) * fwd);
+  m.rotation.y = a.yaw + (kind === 'rear' ? PI : 0);
+  fxs.push({ m, t: 0, d: 0.28, s0: R * 0.6, s1: R * 1.15, op: 0.85 });
+}
+// кольцо по земле от тяжёлого удара
+function fxRing(x, z, R, color = 0xffd06a) {
+  const m = fxMesh(ringGeo, color, 0.9); m.position.set(x, height(x, z) + 0.15, z);
+  fxs.push({ m, t: 0, d: 0.45, s0: R * 0.2, s1: R, op: 0.9 });
+}
+// молния шокера
+function fxBolt(a, t) {
+  const h = a.headPos(), y0 = (a.y || 0) + a.m.bodyY * a.scale, y1 = (t.y || 0) + t.m.bodyY * t.scale, pts = [];
+  for (let i = 0; i <= 8; i++) { const u = i / 8, j = i && i < 8 ? 0.35 : 0; pts.push(new THREE.Vector3(h.x + (t.x - h.x) * u + (Math.random() - 0.5) * j, y0 + (y1 - y0) * u + (Math.random() - 0.5) * j, h.z + (t.z - h.z) * u + (Math.random() - 0.5) * j)); }
+  const m = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9ff4ff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, fog: false }));
+  scene.add(m); fxs.push({ m, t: 0, d: 0.2, line: true, op: 1 });
+}
+function updateFx(dt) {
+  for (let i = fxs.length - 1; i >= 0; i--) {
+    const f = fxs[i]; f.t += dt; const u = cl(f.t / f.d);
+    if (!f.line) f.m.scale.setScalar(f.s0 + (f.s1 - f.s0) * (1 - (1 - u) * (1 - u)));
+    f.m.material.opacity = f.op * (1 - u);
+    if (u >= 1) { scene.remove(f.m); f.m.material.dispose(); if (f.line) f.m.geometry.dispose(); fxs.splice(i, 1); }
+  }
+}
+// цифры урона над целью (свои удары — жёлтые, по тебе — красные, щит — голубые)
+const pops = [], popPool = [];
+function popDmg(t, dmg, cls) { if (dmg < 1 && cls !== 'shield') return; pops.push({ e: t, x: t.x, z: t.z, y: (t.y || 0) + (t.m.bodyY + t.m.hip * 0.6) * t.scale + 0.6, t: 0, txt: cls === 'shield' ? '🛡 БЛОК' : '-' + Math.round(dmg), cls, dx: (Math.random() - 0.5) * 40 }); }
+function drawPops(dt) {
+  let used = 0;
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.t += dt; if (p.t > 0.9) { pops.splice(i, 1); continue; }
+    _v3.set(p.x, p.y + p.t * 1.4, p.z).project(camera);
+    if (_v3.z > 1) continue;
+    let el = popPool[used]; if (!el) { el = document.createElement('div'); $('marks').appendChild(el); popPool.push(el); } used++;
+    const sx = (_v3.x + 1) / 2 * innerWidth + p.dx * p.t, sy = (1 - _v3.y) / 2 * innerHeight;
+    el.className = 'pop ' + p.cls; el.textContent = p.txt; el.style.display = '';
+    el.style.transform = `translate(${sx}px,${sy}px) scale(${p.t < 0.12 ? 0.6 + p.t * 5 : 1.2 - p.t * 0.3})`; el.style.opacity = String(cl((0.9 - p.t) / 0.3));
+  }
+  for (let i = used; i < popPool.length; i++) popPool[i].style.display = 'none';
+}
+let hitStop = 0;
+
 // ================= Динозавр =================
 const clientId = Math.random().toString(36).slice(2, 10);
 let uid = 0;
@@ -160,7 +219,9 @@ class Dino {
     this.m.shadow.visible = !this.swimY;
     this.rest += ((this.resting ? 1 : 0) - this.rest) * Math.min(1, dt * 2.5);
     if (this.isDead) this.dead = Math.min(1, this.dead + dt * 1.6);
-    if (this.hurtT > 0) { this.hurtT -= dt; setHurt(this.m, this.hurtT > 0); }
+    if (this.hurtT > 0) this.hurtT -= dt;
+    const A = this.act, wind = A && (A.k === 'bite' || A.k === 'spec') && A.t < A.d * (this.S.tailAtk ? 0.45 : 0.47);
+    setTint(this.m, this.hurtT > 0 ? 'hurt' : wind || this.charge > 0 || this.leap ? 'charge' : null);
     animate(this, dt, time);
     if (this.label) this.label.position.set(this.x, this.y + (this.m.bodyY + this.m.hip * 0.9) * s + 0.8, this.z);
   }
@@ -175,6 +236,7 @@ function move(e, dx, dz, mag, sprint, dt) {
   if (e.leap) return tickLeap(e, dt);
   if (e.charge > 0) { // таран/атака: летим вперёд, повернуть почти нельзя
     e.charge -= dt; want = R * 1.25; mag = 1;
+    if (Math.random() < dt * 30) burst(e.x - Math.sin(e.yaw) * e.radius(), e.y + 0.2, e.z - Math.cos(e.yaw) * e.radius(), 2, '#b9a98a', 1.5, 1.2, Math.max(0.6, e.scale));
     if (Math.hypot(dx, dz) > 0.1) turnStep = cl(angDiff(e.yaw, Math.atan2(dx, dz)), -S.turn * 0.35 * dt, S.turn * 0.35 * dt);
     chargeHit(e);
   } else if (mag > 0.06 && !e.isDead) {
@@ -289,8 +351,9 @@ function tickAct(a, dt) {
   a.cd = Math.max(0, a.cd - dt); a.scd = Math.max(0, a.scd - dt);
   const A = a.act; if (!A) return;
   A.t += dt;
-  const hitAt = A.k === 'bite' || A.k === 'spec' ? A.d * (a.S.tailAtk ? 0.45 : 0.42) : 99;
+  const hitAt = A.k === 'bite' || A.k === 'spec' ? A.d * (a.S.tailAtk ? 0.5 : 0.55) : 99;
   if (!A.done && A.t >= hitAt && a.local) { A.done = true; resolveHit(a, A.k === 'spec'); }
+  if (!A.fx && A.t >= hitAt && (A.k === 'bite' || A.k === 'spec') && !(A.k === 'spec' && (a.S.charge || a.S.pounce)) && camD(a.x, a.z) < 60) { A.fx = true; fxSwing(a, a.S.tailAtk ? (A.k === 'spec' ? 'around' : 'rear') : 'bite'); }
   if (A.t >= A.d) a.act = null;
 }
 function resolveHit(a, special) {
@@ -319,8 +382,10 @@ function hit(a, t, dmg, bleed, fr, knock) {
   const hx = t.x - dx / d * t.radius() * 0.5, hz = t.z - dz / d * t.radius() * 0.5;
   burst(hx, t.y + t.m.bodyY * t.scale, hz, 6 + Math.round(dmg / 40), '#ffd34a', 3.5, 4, cl(t.scale, 0.5, 2));
   burst(hx, t.y + t.m.bodyY * t.scale, hz, 3 + Math.round(dmg / 60), '#23201c', 1.6, 2, cl(t.scale, 0.5, 2));
-  sfx.bite(Math.max(volAt(a), volAt(t)));
-  if (a === me || t === me) shake = Math.max(shake, 0.12 + Math.min(0.3, dmg / 600));
+  const vv = Math.max(volAt(a), volAt(t));
+  if (a.sp === 'stego') sfx.saw(vv); else if (a.sp === 'dryo') { sfx.zap(vv); fxBolt(a, t); } else if (a.sp === 'deino') sfx.slash(vv); else sfx.bite(vv);
+  if (dmg > 90) { sfx.clang(vv); fxRing(hx, hz, 2 + t.radius() * 1.5); }
+  if (a === me || t === me) { shake = Math.max(shake, 0.18 + Math.min(0.5, dmg / 400)); hitStop = Math.max(hitStop, 0.05 + Math.min(0.09, dmg / 2500)); popDmg(t, dmg, a === me ? 'mine' : 'onme'); }
   if (t.remote) { if (net) net.hit(t.peer, { d: dmg, b: bleed, f: fr, kx, kz, by: a.name, bs: a.sp }); t.hurtT = 0.12; return; }
   applyHit(t, dmg, bleed, fr, kx, kz, a.name, a.sp, a);
 }
@@ -328,7 +393,7 @@ function applyHit(t, dmg, bleed, fr, kx, kz, byName, bySp, attacker) {
   if (t.isDead) return;
   // Щитоносец: удар спереди принимает бронированный щит (−45%)
   const kl = Math.hypot(kx, kz);
-  if (t.S.frontArmor && kl > 0.01 && (kx * Math.sin(t.yaw) + kz * Math.cos(t.yaw)) / kl < -0.45) { dmg *= 1 - t.S.frontArmor; bleed *= 0.4; burst(t.x + Math.sin(t.yaw) * t.radius(), t.y + t.m.bodyY * t.scale * 1.2, t.z + Math.cos(t.yaw) * t.radius(), 6, '#9fe8ff', 3, 3); if (t === me) toast('🛡 Щит принял удар'); }
+  if (t.S.frontArmor && kl > 0.01 && (kx * Math.sin(t.yaw) + kz * Math.cos(t.yaw)) / kl < -0.45) { dmg *= 1 - t.S.frontArmor; bleed *= 0.4; burst(t.x + Math.sin(t.yaw) * t.radius(), t.y + t.m.bodyY * t.scale * 1.2, t.z + Math.cos(t.yaw) * t.radius(), 10, '#9fe8ff', 3, 3); if (t === me || attacker === me) popDmg(t, 0, 'shield'); if (t === me) toast('🛡 Щит принял удар'); }
   t.hp -= dmg; t.bleed = Math.min(8, t.bleed + bleed); t.fracture = Math.max(t.fracture, fr);
   t.kx += kx; t.kz += kz; t.hurtT = 0.12; t.resting = false; t.feeding = null;
   t.lastAttacker = attacker || t.lastAttacker; t.lastHitT = NOW(); t.lastByName = byName || '';
@@ -346,6 +411,7 @@ function chargeHit(a) {
   // импульс p = m·v: чем быстрее разогнался, тем сильнее удар и дальше отлетает цель
   const m = a.sp === 'trike' ? 1.2 + 0.7 * cl(v, 0, 1.25) : 0.45 + 1.15 * cl(v, 0, 1.25);
   hit(a, t.e, a.S.dmg * k * m, a.S.bleed * k, 0, 1.2 + 2.4 * cl(v, 0, 1.25));
+  fxRing(t.e.x, t.e.z, 4 + t.e.radius() * 2, 0xffa02a);
   if (a === me) toast(`💥 Таран на ${Math.round(a.spd * 3.6)} км/ч`);
   sfx.thud(Math.max(volAt(a), volAt(t.e)));
 }
@@ -381,7 +447,7 @@ function tickLeap(a, dt) {
   a.x = L.fx + (L.tx - L.fx) * u; a.z = L.fz + (L.tz - L.fz) * u;
   a.y = height(a.x, a.z) + Math.sin(u * PI) * L.H; a.spd = 0;
   if (u >= 1) {
-    a.leap = null;
+    a.leap = null; fxRing(a.x, a.z, 3, 0x5fe0ff);
     const t = hitList(a, 'around', 0.8)[0];
     if (t) {
       const k = statK(a.g); hit(a, t.e, a.S.dmg * k * 1.2, a.S.bleed * k * 1.5, 0, 0.3);
@@ -870,7 +936,7 @@ function updateCamera(dt) {
   if (window.__dbgCam) { const c = window.__dbgCam(); camera.position.set(...c[0]); camera.lookAt(...c[1]); return; }
   if (me && playing) {
     const L = me.len(), s = me.scale;
-    const dist0 = (1.15 + L * 1.05) * camZoom, h = me.m.bodyY * s * 1.15 + 0.4;
+    const dist0 = (1.15 + L * 1.05) * camZoom * (me.latch ? 2.2 : 1), h = me.m.bodyY * s * 1.15 + 0.4;
     camTarget.set(me.x, me.y + h, me.z);
     const cp = Math.cos(camPitch);
     const cx = me.x - Math.sin(camYaw) * dist0 * cp, cz = me.z - Math.cos(camYaw) * dist0 * cp;
@@ -929,6 +995,7 @@ function updateHud() {
   $('b-rest').classList.toggle('on', me.resting);
   $('b-sp').classList.toggle('cd', me.scd > 0);
   $('sp-cd').textContent = me.scd > 0 ? Math.ceil(me.scd) : '';
+  { const full = { rex: 8, carno: 7, deino: 5, trike: 8, stego: 7, dryo: 9 }[me.sp]; $('b-sp').style.setProperty('--p', String(cl(me.scd / full))); $('b-atk').style.setProperty('--p', String(cl(me.cd / me.S.cd))); }
   $('b-smell').classList.toggle('cd', NOW() < smellCd);
   const np = [...peers.values()].filter(t => NOW() - t < 5000).length;
   if (net) setNet(`${mode === 'room' ? '👥 ' + roomCode : '🌐'} · ${np + 1}`);
@@ -1170,7 +1237,8 @@ function toMenu() {
 let last = NOW(), fpsAcc = 0, fpsFrames = 0, hudT = 0, sendT = 0, saveT = 0, skyT = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const now = NOW(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const now = NOW(), rdt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = rdt; if (hitStop > 0) { hitStop -= rdt; dt = rdt * 0.06; } // стоп-кадр на ударе
   const time = now / 1000;
   if (playing && me && !me.isDead) { updatePlayer(dt); tickFeeding(me, dt); tickVitals(me, dt); }
   if (playing) manageAI(dt);
@@ -1196,7 +1264,8 @@ function frame() {
   updateCorpses(dt, time);
   world.update(dt);
   updateParticles(dt);
-  updateCamera(dt);
+  updateFx(rdt); drawPops(rdt);
+  updateCamera(rdt);
   skyT -= dt; if (skyT <= 0) { skyT = 0.5; updateSky(); if (playing) sfx.ambient(isNight); }
   if (playing && me) {
     drawCompass(); drawMarks();

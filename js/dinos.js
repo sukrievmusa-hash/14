@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI, TAU = PI * 2;
-export const SKIN = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 38, specular: 0x5a5a5a });
-export const HURT = new THREE.MeshPhongMaterial({ color: 0xffd27a, emissive: 0x6a3a00, flatShading: true, shininess: 60 });
+// металл с отражениями окружения (карта окружения ставится в game.js через scene.environment)
+export const SKIN = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.36, envMapIntensity: 1.0 });
+export const HURT = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xff4a1a, emissiveIntensity: 0.65, metalness: 0.4, roughness: 0.4 });
+export const CHARGE = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xff7a10, emissiveIntensity: 0.2, metalness: 0.62, roughness: 0.36 }); // замах: робот раскаляется
 export const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true }); // светящиеся глаза-сенсоры
 
 // ---------------- Виды ----------------
@@ -23,21 +25,21 @@ export const SPECIES = {
     hp: 820, dmg: 105, bleed: 1.0, reach: 2.4, cd: 0.95, walk: 2.6, trot: 6.4, sprint: 12.5, turn: 1.9, stam: 1.0,
     atk: 'Укус', spec: 'Таран', specInfo: 'Разгон и удар стальными рогами. Сила = масса × скорость: разгонись — ударишь сильнее',
     info: 'Самый быстрый крупный робот. Догоняет почти всех, но на бегу плохо поворачивает.',
-    hatch: 0.22, call: 0.7,
+    hatch: 0.22, call: 0.7, charge: true,
   },
   deino: {
     name: 'Коготь', emoji: '🦅', diet: 'carn', mass: 80, grow: 9,
     hp: 230, dmg: 34, bleed: 2.4, reach: 1.1, cd: 0.55, walk: 2.0, trot: 5.0, sprint: 11.5, turn: 4.2, stam: 1.15,
     atk: 'Лезвие', spec: 'Захват', specInfo: 'Прыжок на спину врага: держится, режет и откачивает его энергию. Большой враг стряхнёт быстрее',
     info: 'Лёгкий охотник с лезвиями. Ходит отрядом, запрыгивает на крупных и высасывает их батарею.',
-    hatch: 0.3, call: 1.5,
+    hatch: 0.3, call: 1.5, pounce: true,
   },
   trike: {
     name: 'Щитоносец', emoji: '🦏', diet: 'herb', mass: 6000, grow: 20,
     hp: 1500, dmg: 130, bleed: 1.2, reach: 3.0, cd: 1.2, walk: 2.0, trot: 4.6, sprint: 8.0, turn: 1.3, stam: 0.9,
     atk: 'Бур', spec: 'Бур-таран', specInfo: 'Разгон и удар рогами-бурами. Щит спереди всегда гасит 45% урона',
     info: 'Танк. Не убегает: встречает врага лбом, бронированный щит держит удары спереди. Слабое место — бока и спина.',
-    hatch: 0.18, call: 0.55, frontArmor: 0.45,
+    hatch: 0.18, call: 0.55, frontArmor: 0.45, charge: true,
   },
   stego: {
     name: 'Пилохвост', emoji: '🦕', diet: 'herb', mass: 4200, grow: 17,
@@ -67,12 +69,12 @@ export const statK = g => 0.12 + 0.88 * Math.min(1, g); // сила и корп�
 const _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0), _dv = new THREE.Vector3(), _e = new THREE.Euler();
 const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 function fin(g) { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); return g; }
-function ell(r, pos, rot = [0, 0, 0], seg = [9, 6]) {
+function ell(r, pos, rot = [0, 0, 0], seg = [14, 10]) {
   const g = new THREE.SphereGeometry(1, seg[0], seg[1]);
   g.scale(r[0], r[1], r[2]); g.applyQuaternion(_q.setFromEuler(_e.set(rot[0], rot[1], rot[2]))); g.translate(pos[0], pos[1], pos[2]);
   return fin(g);
 }
-function tube(a, b, r0, r1, seg = 7) {
+function tube(a, b, r0, r1, seg = 10) {
   _dv.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const len = _dv.length();
   const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1);
@@ -106,15 +108,15 @@ function paint(g, P, fixed, limb) {
       if (limb) { const u = y / (limb + 1e-3); t = 0.5 + 0.4 * (u > 1 ? 1 : u < 0 ? 0 : u); if (u < 0.12) t = 0.15; }
       _c.copy(belly).lerp(back, t > 0.42 ? 1 : 0.15);
       // швы между листами брони
-      if (fr(z * pf + 0.13) < 0.09 || fr(y * pf * 0.8 + 0.4) < 0.06) _c.multiplyScalar(0.55);
+      if (fr(z * pf + 0.13) < 0.05) _c.multiplyScalar(0.45);
       // полоса предупреждающей краски на спине
       if (P.hazard && t > 0.55 && fr((z + Math.abs(x)) * P.hazard) < 0.5) _c.lerp(mark, 0.85);
       else if (t > 0.42 && fr(z * pf * 0.5 + 0.7) < 0.12) _c.lerp(mark, 0.6);
       // заклёпки
       const h = fr(Math.sin(Math.floor(x * 6) * 12.9898 + Math.floor(y * 6) * 78.233 + Math.floor(z * 6) * 37.719) * 43758.5);
-      if (h > 0.93) _c.offsetHSL(0, -0.05, 0.12);
+      if (h > 0.96) _c.offsetHSL(0, -0.05, 0.1);
       if (limb && u0(y, limb)) _c.lerp(mark, 0.35);
-      const s = Math.sin(i * 12.9898) * 43758.5453; _c.offsetHSL(0, 0, (fr(s) - 0.5) * 0.09); // грани блестят по-разному
+      const s = Math.sin(i * 12.9898) * 43758.5453; _c.offsetHSL(0, 0, (fr(s) - 0.5) * 0.025);
     }
     for (let k = 0; k < 3; k++) { col[(i + k) * 3] = _c.r; col[(i + k) * 3 + 1] = _c.g; col[(i + k) * 3 + 2] = _c.b; }
   }
@@ -205,7 +207,7 @@ function biped(p) {
   const { hip, bl, bw, bh, bz } = p;
   sk.piv.body = [0, hip, 0];
   const ty = hip + bh * 0.12;
-  put(sk, 'body', ell([bw / 2, bh / 2, bl / 2], [0, ty, bz], [-0.06, 0, 0], [10, 7]));
+  put(sk, 'body', ell([bw / 2, bh / 2, bl / 2], [0, ty, bz], [-0.06, 0, 0], [18, 12]));
   put(sk, 'body', ell([bw * 0.44, bh * 0.42, bl * 0.3], [0, hip + bh * 0.05, bz - bl * 0.3]));        // таз
   put(sk, 'body', ell([bw * 0.36, bh * 0.38, bl * 0.28], [0, ty + bh * 0.06, bz + bl * 0.36], [-0.3, 0, 0])); // грудь
   for (const s of [-1, 1]) gear(sk.parts.body, [s * bw * 0.5, hip, 0], p.legW * 1.05, p.legW * 0.35);
@@ -253,7 +255,7 @@ function quad(p) {
   const { hip, sh, bl, bw, bh, bz } = p;
   const midY = (hip + sh) / 2 + bh * 0.12, tilt = Math.atan((hip - sh) / bl) * 0.8;
   sk.piv.body = [0, midY - bh * 0.12, 0];
-  put(sk, 'body', ell([bw / 2, bh / 2, bl / 2], [0, midY, bz], [tilt, 0, 0], [10, 8]));
+  put(sk, 'body', ell([bw / 2, bh / 2, bl / 2], [0, midY, bz], [tilt, 0, 0], [18, 12]));
   put(sk, 'body', ell([bw * 0.42, bh * 0.4, bl * 0.28], [0, hip + bh * 0.08, bz - bl * 0.32]));
   for (const L of [{ z: bz - bl * 0.28, y: hip }, { z: bz + bl * 0.3, y: sh }]) for (const s of [-1, 1]) gear(sk.parts.body, [s * bw * 0.48, L.y, L.z], p.legW * 1.0, p.legW * 0.3);
   const C = [0, sh + bh * 0.12, bz + bl * 0.44];
@@ -423,9 +425,12 @@ export function buildDino(key) {
   };
 }
 
-export function setHurt(m, on) {
-  if (m.hurt === on) return; m.hurt = on;
-  for (const mesh of m.meshes) mesh.material = on ? HURT : SKIN;
+export function setHurt(m, on) { setTint(m, on ? 'hurt' : null); }
+// подсветка: 'hurt' — вспышка от удара, 'charge' — замах (видно, что сейчас ударит)
+export function setTint(m, k) {
+  if (m.tint === k) return; m.tint = k;
+  const mat = k === 'hurt' ? HURT : k === 'charge' ? CHARGE : SKIN;
+  for (const mesh of m.meshes) mesh.material = mat;
 }
 
 // ---------------- Анимация ----------------
@@ -444,18 +449,23 @@ export function animate(e, dt, time) {
   const breath = Math.sin(time * 2.1 + (e.seed || 0)) * 0.012;
 
   // действие (укус, спецприём, зов, еда, питьё)
-  let jaw = 0.04 + breath, neckX = 0, neckY = 0, headX = 0, lunge = 0, tailWhip = 0;
+  let jaw = 0.04 + breath, neckX = 0, neckY = 0, headX = 0, lunge = 0, tailWhip = 0, crouch = 0;
   const A = e.act;
   if (A) {
     const u = cl(A.t / A.d);
     if (A.k === 'bite' || A.k === 'spec') {
-      if (S.tailAtk) { tailWhip = Math.sin(u * PI) * (A.k === 'spec' ? 1.4 : 1.0) * (A.side || 1); }
+      if (S.tailAtk) { const W = 0.45; tailWhip = (u < W ? -0.55 * sm(u / W) : -0.55 + 2.1 * sm(cl((u - W) / 0.2)) * (1 - sm(cl((u - 0.7) / 0.3)))) * (A.k === 'spec' ? 1.25 : 1.0) * (A.side || 1); }
       else {
-        const wind = u < 0.35 ? u / 0.35 : 0, snap = u >= 0.35 ? 1 - (u - 0.35) / 0.65 : 0;
-        jaw = 0.55 * (u < 0.35 ? sm(wind) : sm(snap)) + 0.04;
-        neckX = u < 0.35 ? -0.25 * sm(wind) : 0.35 * sm(snap);
-        lunge = u < 0.35 ? -0.05 * wind : 0.12 * snap;
-        if (m.quad) { neckX = u < 0.4 ? -0.35 * (u / 0.4) : 0.45 * Math.sin((u - 0.4) / 0.6 * PI); jaw = 0.08; }
+        const W = 0.47, wind = u < W ? u / W : 1, snap = u >= W ? cl((u - W) / 0.12) : 0, back = u >= W + 0.12 ? 1 - (u - W - 0.12) / (1 - W - 0.12) : 1;
+        const big = A.k === 'spec' ? 1.35 : 1;
+        // замах: голова назад и вверх, пасть широко; удар: резкий выпад вперёд и захлоп
+        jaw = u < W ? 0.85 * big * sm(wind) : 0.85 * big * (1 - snap) * back + 0.04;
+        neckX = u < W ? -0.5 * big * sm(wind) : (-0.5 + 1.15 * snap) * big * back;
+        headX = u < W ? -0.25 * sm(wind) : 0.3 * snap * back;
+        lunge = u < W ? -0.12 * sm(wind) : (-0.12 + 0.42 * snap) * big * back;
+        if (m.quad) { neckX = u < W ? -0.45 * sm(wind) : (-0.45 + 1.1 * snap) * back; headX = u < W ? -0.3 * sm(wind) : 0.35 * snap * back; jaw = 0.1; }
+        if (A.k === 'spec' && S.charge) { neckX = 0.5; headX = 0.35; jaw = 0.12; lunge = 0.15; } // таран: голова опущена, рога вперёд
+        if (A.k === 'spec' && S.pounce) { crouch = Math.sin(u * PI); neckX = -0.3 * crouch; }
       }
     } else if (A.k === 'call') {
       const k = Math.sin(u * PI);
@@ -470,7 +480,7 @@ export function animate(e, dt, time) {
   // туловище
   const b = m.body;
   const bob = -Math.abs(Math.sin(ph)) * 0.035 * m.hip * mv * (0.6 + ratio);
-  b.position.y = m.bodyY + bob - m.hip * 0.42 * rest - m.hip * 0.5 * dead + (e.swimY || 0);
+  b.position.y = m.bodyY + bob - m.hip * 0.3 * crouch - m.hip * 0.42 * rest - m.hip * 0.5 * dead + (e.swimY || 0);
   b.position.z = lunge * m.len * 0.1;
   b.rotation.x = (e.slope || 0) * (1 - dead) + 0.05 * ratio * mv - (m.quad ? 0 : 0.04 * rest) + breath * 0.5;
   b.rotation.z = -(e.turn || 0) * 0.06 * mv + dead * 1.42;
@@ -502,6 +512,7 @@ export function animate(e, dt, time) {
       else { hx += -1.05 * rest; kx += 1.9 * rest; }
     }
     if (dead > 0) { hx = hx * (1 - dead) + (L.front ? -0.3 : 0.25) * dead; kx *= 1 - dead; }
+    if (crouch > 0 && !m.quad) { hx += -0.9 * crouch; kx += 1.5 * crouch; }
     L.hip.rotation.x = hx; L.knee.rotation.x = kx;
   }
 }

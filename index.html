@@ -138,7 +138,7 @@ try {
   if (rd) { let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; window.__boot(2 + 58 * Math.min(1, got / TOTAL)); } }
   else await r.arrayBuffer();
   await window.__boot(60, 'Загружаю игру…');
-  await import('./js/game.js?v=7');
+  await import('./js/game.js?v=8');
 } catch (e) { fail((e && e.message || e) + ' | ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 2).join(' ') : '') + ' | ' + navigator.userAgent.slice(0, 120)); }
 </script>
 <script>

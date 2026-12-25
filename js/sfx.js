@@ -79,6 +79,11 @@ export const sfx = {
     nz(t, 0.18, 'bandpass', 4200, 2600, 2.5, 0.35 * vol, 0.003); // скрежет металла
     tone(t, 0.25, 'sawtooth', 420 * p, 140 * p, 0.12 * vol);
   },
+  // звуки ударов разных роботов
+  saw(vol = 1) { if (!ctx || !ok('saw', 90)) return; const t = ctx.currentTime; tone(t, 0.35, 'sawtooth', 900, 1400, 0.12 * vol); nz(t, 0.3, 'bandpass', 5200, 3800, 6, 0.4 * vol, 0.003); },
+  zap(vol = 1) { if (!ctx || !ok('zap', 90)) return; const t = ctx.currentTime; for (let i = 0; i < 4; i++) tone(t + i * 0.035, 0.04, 'square', 1800 + Math.random() * 1600, 300, 0.1 * vol); nz(t, 0.16, 'highpass', 6000, 3000, 1, 0.3 * vol, 0.002); },
+  slash(vol = 1) { if (!ctx || !ok('slash', 70)) return; const t = ctx.currentTime; nz(t, 0.14, 'bandpass', 3000, 7000, 3, 0.5 * vol, 0.002); tone(t, 0.08, 'triangle', 2400, 1200, 0.06 * vol); },
+  clang(vol = 1) { if (!ctx || !ok('clang', 120)) return; const t = ctx.currentTime; tone(t, 0.5, 'square', 220, 180, 0.09 * vol); tone(t, 0.6, 'sine', 640, 600, 0.12 * vol); nz(t, 0.25, 'lowpass', 1200, 300, 1, 0.6 * vol); },
   chew(vol = 1) { if (!ctx || !ok('chew', 260)) return; const t = ctx.currentTime; nz(t, 0.08, 'lowpass', 1500, 500, 1, 0.3 * vol); nz(t + 0.12, 0.07, 'lowpass', 1300, 400, 1, 0.22 * vol); },
   slurp(vol = 1) { if (!ctx || !ok('slurp', 300)) return; const t = ctx.currentTime; nz(t, 0.18, 'bandpass', 700, 1500, 4, 0.25 * vol, 0.03); tone(t + 0.05, 0.1, 'sine', 500, 900, 0.05 * vol); },
   sniff(vol = 1) { if (!ctx || !ok('sniff', 300)) return; const t = ctx.currentTime; for (let i = 0; i < 3; i++) nz(t + i * 0.13, 0.1, 'highpass', 2500, 4000, 1, 0.18 * vol, 0.03); },

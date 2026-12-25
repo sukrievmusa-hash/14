@@ -229,3 +229,11 @@ html, body { background: #101317; font-family: 'Segoe UI', system-ui, -apple-sys
 #death { background: radial-gradient(ellipse at center, rgba(20,24,30,.55), rgba(5,6,8,.85)); }
 
 #toast { max-width: 46vw; top: 19%; }
+
+/* цифры урона */
+.pop { position: absolute; left: 0; top: 0; margin: -14px 0 0 -30px; width: 60px; text-align: center; font-weight: 900; font-size: 20px; letter-spacing: .5px; pointer-events: none; will-change: transform; text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 10px rgba(0,0,0,.5); -webkit-text-stroke: 1px rgba(0,0,0,.45); }
+.pop.mine { color: #ffd23a; } .pop.onme { color: #ff5a4a; font-size: 18px; } .pop.shield { color: #9fe8ff; font-size: 15px; }
+/* откат на кнопках: тёмный сектор уменьшается по кругу */
+#b-sp, #b-atk { --p: 0; overflow: hidden; }
+#b-sp::after, #b-atk::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(5,8,12,.68) calc(var(--p) * 1turn), transparent 0); pointer-events: none; }
+#b-sp em { z-index: 2; }
