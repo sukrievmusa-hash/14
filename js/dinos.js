@@ -209,7 +209,7 @@ function biped(p) {
   put(sk, 'body', ell([bw * 0.44, bh * 0.42, bl * 0.3], [0, hip + bh * 0.05, bz - bl * 0.3]));        // таз
   put(sk, 'body', ell([bw * 0.36, bh * 0.38, bl * 0.28], [0, ty + bh * 0.06, bz + bl * 0.36], [-0.3, 0, 0])); // грудь
   for (const s of [-1, 1]) gear(sk.parts.body, [s * bw * 0.5, hip, 0], p.legW * 1.05, p.legW * 0.35);
-  for (let i = 0; i < 5; i++) put(sk, 'body', ell([bw * 0.05, bh * 0.14, bl * 0.06], [0, ty + bh * 0.5, bz + bl * (0.3 - i * 0.16)], [0, 0, 0], [4, 3]), DARK);
+  for (let i = 0; i < 5; i++) put(sk, 'body', ell([bw * 0.05, bh * 0.16, bl * 0.06], [0, ty + bh * 0.42, bz + bl * (0.3 - i * 0.16)], [0, 0, 0], [4, 3]), DARK);
   const C = [0, ty + bh * 0.18, bz + bl * 0.42];
   const N = add3(C, [0, Math.sin(p.neckA) * p.neckL, Math.cos(p.neckA) * p.neckL]);
   sk.piv.neck = C;
@@ -290,7 +290,7 @@ const MODELS = {
     const p = { hip: 3.0, bl: 4.8, bw: 2.0, bh: 2.5, bz: 0.4, neckL: 1.3, neckR: 0.62, neckA: 0.45, headL: 1.7, headH: 0.9, headW: 0.78,
       tailL: 5.8, tailR: 0.78, legW: 0.56, armL: 0.75, armR: 0.13, carn: true };
     const sk = biped(p);
-    sk.pal = { back: '#4a5058', belly: '#9aa1a8', mark: '#8c2a1e', yLo: 2.4, yHi: 4.1, panel: 1.6 }; sk.eye = '#ff3a2a';
+    sk.pal = { back: '#6b737c', belly: '#a9b0b6', mark: '#8c2a1e', yLo: 2.4, yHi: 4.1, panel: 1.6 }; sk.eye = '#ff3a2a';
     for (let i = 0; i < 4; i++) put(sk, 'body', tube([0.35, 3.9 - i * 0.05, -0.2 - i * 0.45], [0.55, 4.4 - i * 0.05, -0.45 - i * 0.45], 0.09, 0.07, 6), DARK); // выхлопные трубы
     sk.len = 11; sk.r = 2.2;
     return sk;
@@ -324,7 +324,7 @@ const MODELS = {
       tailL: 1.55, tailR: 0.13, legW: 0.12, armL: 0.32, armR: 0.035, beak: '#6f767d' };
     const sk = biped(p);
     sk.pal = { back: '#d2a51e', belly: '#b3b9bf', mark: '#25272b', yLo: 0.65, yHi: 1.15, panel: 8, hazard: 6 }; sk.eye = '#62f0ff';
-    { const N = sk.piv.head; put(sk, 'head', tube(add3(N, [0.05, 0.1, 0.05]), add3(N, [0.09, 0.42, -0.12]), 0.012, 0.01, 4), DARK); put(sk, 'eyes', ell([0.03, 0.03, 0.03], add3(N, [0.09, 0.44, -0.13]), [0, 0, 0], [5, 3]), '#ffffff'); } // антенна
+    { const N = sk.piv.head; put(sk, 'head', tube(add3(N, [0.05, 0.1, 0.05]), add3(N, [0.08, 0.27, -0.08]), 0.012, 0.01, 4), DARK); put(sk, 'eyes', ell([0.025, 0.025, 0.025], add3(N, [0.08, 0.28, -0.085]), [0, 0, 0], [5, 3]), '#ffffff'); } // антенна
     sk.len = 2.8; sk.r = 0.45;
     return sk;
   },
@@ -338,7 +338,7 @@ const MODELS = {
     for (let i = 0; i < 9; i++) { const a = -1.2 + i * 0.3; put(sk, 'head', ell([0.13, 0.13, 0.1], add3(N, [Math.sin(a) * 1.42, 0.75 + Math.cos(a) * 1.2 * 0.66, -0.15 - Math.cos(a) * 0.82]), [0, 0, 0], [5, 3]), '#e0a020'); }
     for (const s of [-1, 1]) put(sk, 'head', spike(add3(N, [s * 0.33, 0.48, 0.55]), add3(N, [s * 0.42, 1.25, 1.85]), 0.13, 6), STEEL);
     put(sk, 'head', spike(add3(N, [0, 0.25, 1.3]), add3(N, [0, 0.72, 1.6]), 0.11, 5), STEEL);
-    sk.pal = { back: '#5a6838', belly: '#9ea4a2', mark: '#e0a020', yLo: 1.4, yHi: 3.2, panel: 1.8, hazard: 2.2 }; sk.eye = '#55ff70';
+    sk.pal = { back: '#5a6838', belly: '#9ea4a2', mark: '#e0a020', yLo: 1.4, yHi: 3.2, panel: 1.8 }; sk.eye = '#55ff70';
     sk.frill = true;
     sk.len = 8.5; sk.r = 2.0;
     return sk;
