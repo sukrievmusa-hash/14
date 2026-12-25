@@ -156,12 +156,15 @@ export class World {
     }
     scene.add(grassM);
 
-    // ----- Папоротники и кусты: еда травоядных. Съеденные отрастают -----
+    // ----- Энергокристаллы -----
     const NP = 340;
-    const fernParts = [];
-    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; fernParts.push(colored(new THREE.ConeGeometry(0.35, 1.9, 3).scale(1, 1, 0.25).rotateX(-1.0).rotateY(a).translate(Math.sin(a) * 0.6, 0.55, Math.cos(a) * 0.6), i % 2 ? '#4f9a32' : '#6ab43c')); }
-    fernParts.push(colored(new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.3, 0), '#3c7a2a'));
-    for (let i = 0; i < 6; i++) fernParts.push(colored(new THREE.IcosahedronGeometry(0.13, 0).translate(Math.cos(i) * 0.5, 0.75 + (i % 2) * 0.15, Math.sin(i) * 0.5), '#c9472f'));
+    // энергокристаллы: заряд для «кристальных» роботов. Выкачанные — отрастают
+    const fernParts = [colored(new THREE.DodecahedronGeometry(0.55, 0).scale(1.2, 0.45, 1).translate(0, 0.12, 0), '#5d5a55')];
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + (i % 2) * 0.4, h = 0.9 + (i % 3) * 0.45, tilt = 0.25 + (i % 2) * 0.2;
+      fernParts.push(colored(new THREE.OctahedronGeometry(0.22, 0).scale(1, h * 2.2, 1).translate(0, h * 0.45, 0).rotateX(tilt * Math.cos(a)).rotateZ(-tilt * Math.sin(a)).translate(Math.sin(a) * 0.35, 0.15, Math.cos(a) * 0.35), i % 2 ? '#3fd6e8' : '#7af0ff'));
+    }
+    fernParts.push(colored(new THREE.OctahedronGeometry(0.28, 0).scale(1, 3.4, 1).translate(0, 0.95, 0), '#b7fbff'));
     this.fernM = new THREE.InstancedMesh(mergeGeometries(fernParts), this.vmat, NP);
     this.plants = [];
     this.pgrid = new Map();
@@ -175,13 +178,15 @@ export class World {
     }
     scene.add(this.fernM);
 
-    // ----- Туши -----
+    // ----- Обломки -----
+    // обломки отключённого робота: металлолом — заряд для «сборщиков»
     const meat = [
-      colored(new THREE.IcosahedronGeometry(1, 1).scale(0.75, 0.42, 1.25).translate(0, 0.25, 0), '#8a3428'),
-      colored(new THREE.IcosahedronGeometry(1, 0).scale(0.5, 0.3, 0.6).translate(0.3, 0.35, 0.4), '#a8463a'),
+      colored(new THREE.BoxGeometry(1.5, 0.5, 2.2).rotateY(0.3).translate(0, 0.25, 0), '#55595e'),
+      colored(new THREE.BoxGeometry(0.8, 0.4, 0.9).rotateY(-0.5).rotateZ(0.3).translate(0.55, 0.55, 0.5), '#7b3a22'),
+      colored(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 10).rotateZ(1.2).translate(-0.6, 0.55, -0.4), '#b8913a'),
+      colored(new THREE.CylinderGeometry(0.28, 0.28, 0.12, 8).rotateX(1.4).translate(0.2, 0.62, -0.8), '#b8913a'),
     ];
-    for (let i = 0; i < 5; i++) meat.push(colored(new THREE.TorusGeometry(0.55, 0.05, 4, 8, Math.PI).rotateY(Math.PI / 2).translate(0, 0.35, -0.6 + i * 0.3), '#eae0c8'));
-    meat.push(colored(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 5).rotateX(Math.PI / 2).translate(0, 0.62, 0), '#eae0c8'));
+    for (let i = 0; i < 4; i++) meat.push(colored(new THREE.CylinderGeometry(0.07, 0.07, 1.6, 5).rotateZ(Math.PI / 2 - 0.4 + i * 0.25).rotateY(i * 0.9).translate(0, 0.55 + i * 0.05, -0.6 + i * 0.35), '#c3cad0'));
     const carcG = mergeGeometries(meat);
     this.carcasses = [];
     for (let i = 0; i < 40; i++) {

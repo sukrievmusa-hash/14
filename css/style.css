@@ -164,3 +164,6 @@ body.arena #v-fd, body.arena #v-wt, body.arena .vb.gr, body.arena #gr-hint { dis
   .modes { margin: 5px 0 3px; } .row { margin: 5px 0; } #play { padding: 8px; font-size: 15px; } .tiny { display: none; }
   #room-box { margin: 3px 0; }
 }
+
+/* ---------- Стальная эра: кнопка установки ---------- */
+#install { width: min(320px, 100%); margin-top: 8px; padding: 9px; border-radius: 12px; border: 2px solid #7fd3e8; background: rgba(60,140,170,.18); color: #dff7ff; font: 800 14px inherit; font-family: inherit; cursor: pointer; }

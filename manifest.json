@@ -1,1 +1,29 @@
-{ "name": "ЭРА ЯЩЕРОВ", "short_name": "Эра ящеров", "start_url": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#1a1712", "theme_color": "#1a1712" }
+{
+ "name": "СТАЛЬНАЯ ЭРА — выживание робо-ящеров",
+ "short_name": "Стальная эра",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#15181c",
+ "theme_color": "#15181c",
+ "lang": "ru",
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

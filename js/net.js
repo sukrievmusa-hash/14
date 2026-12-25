@@ -10,7 +10,7 @@ export async function connect(roomName, h) {
   }
   if (!lib || !lib.joinRoom) return null;
 
-  const room = lib.joinRoom({ appId: APP_ID, identity: 'none' }, 'era-' + roomName);
+  const room = lib.joinRoom({ appId: APP_ID, identity: 'none' }, 'steel-' + roomName);
   const st = room.makeAction('st'), hit = room.makeAction('hit'), kill = room.makeAction('kill'), call = room.makeAction('call');
   st.onMessage((d, ctx) => h.onState(d, ctx.peerId));
   hit.onMessage((d, ctx) => h.onHit(d, ctx.peerId));

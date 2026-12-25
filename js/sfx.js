@@ -45,11 +45,12 @@ function voice(t, dur, f0, f1, vol, rough = 0.5, a = 0.08) {
 }
 
 export const sfx = {
-  // шаг: глухой удар, тем ниже и громче, чем тяжелее животное (w: 0..1)
+  // шаг: глухой металлический удар, тем ниже и громче, чем тяжелее робот (w: 0..1)
   step(w, vol) {
     if (!ctx || vol < 0.04 || !ok('step', 70)) return; const t = ctx.currentTime;
     if (w > 0.25) tone(t, 0.12 + w * 0.25, 'sine', 90 - w * 50, 30, 0.6 * vol * w);
     nz(t, 0.06 + w * 0.08, 'lowpass', 900 - w * 500, 300, 0.8, 0.25 * vol * (0.3 + w));
+    nz(t + 0.02, 0.04, 'bandpass', 2400, 1800, 4, 0.06 * vol); // лязг
   },
   splash(vol = 1) { if (!ctx || vol < 0.04 || !ok('splash', 120)) return; const t = ctx.currentTime; nz(t, 0.25, 'bandpass', 1400, 600, 1.2, 0.25 * vol, 0.01); },
   bite(vol = 1) {
@@ -60,18 +61,28 @@ export const sfx = {
   },
   whoosh(vol = 1) { if (!ctx || !ok('whoosh', 60)) return; nz(ctx.currentTime, 0.25, 'bandpass', 300, 1600, 1.4, 0.3 * vol, 0.06); },
   thud(vol = 1) { if (!ctx || !ok('thud', 60)) return; const t = ctx.currentTime; tone(t, 0.3, 'sine', 120, 35, 0.9 * vol); nz(t, 0.2, 'lowpass', 600, 120, 1, 0.5 * vol); },
-  // p — высота голоса (меньше животное — выше), vol — громкость по расстоянию
-  roar(p = 1, vol = 1) { if (!ctx || vol < 0.03 || !ok('roar', 300)) return; voice(ctx.currentTime, 1.3, 75 * p, 48 * p, 0.55 * vol, 0.9, 0.12); },
+  // звуки машин: гидравлика, сервоприводы, сирена-сигнал. Без музыки.
+  // p — «размер» (меньше робот — выше звук), vol — громкость по расстоянию
+  roar(p = 1, vol = 1) {
+    if (!ctx || vol < 0.03 || !ok('roar', 300)) return; const t = ctx.currentTime;
+    tone(t, 0.9, 'sawtooth', 70 * p, 46 * p, 0.22 * vol, 0.05);
+    tone(t + 0.05, 0.8, 'square', 140 * p, 92 * p, 0.07 * vol, 0.05);
+    nz(t + 0.2, 0.9, 'highpass', 2600, 1200, 0.8, 0.22 * vol, 0.02); // сброс давления
+  },
   call(p = 1, vol = 1) {
     if (!ctx || vol < 0.03 || !ok('call', 250)) return; const t = ctx.currentTime;
-    voice(t, 0.55, 140 * p, 120 * p, 0.38 * vol, 0.25, 0.05);
-    voice(t + 0.6, 0.8, 160 * p, 95 * p, 0.42 * vol, 0.3, 0.05);
+    tone(t, 0.45, 'square', 330 * p, 300 * p, 0.09 * vol, 0.02);
+    tone(t + 0.5, 0.45, 'square', 260 * p, 240 * p, 0.09 * vol, 0.02);
   },
-  hurt(p = 1, vol = 1) { if (!ctx || vol < 0.04 || !ok('hurt', 200)) return; voice(ctx.currentTime, 0.4, 200 * p, 110 * p, 0.35 * vol, 0.6, 0.02); },
+  hurt(p = 1, vol = 1) {
+    if (!ctx || vol < 0.04 || !ok('hurt', 200)) return; const t = ctx.currentTime;
+    nz(t, 0.18, 'bandpass', 4200, 2600, 2.5, 0.35 * vol, 0.003); // скрежет металла
+    tone(t, 0.25, 'sawtooth', 420 * p, 140 * p, 0.12 * vol);
+  },
   chew(vol = 1) { if (!ctx || !ok('chew', 260)) return; const t = ctx.currentTime; nz(t, 0.08, 'lowpass', 1500, 500, 1, 0.3 * vol); nz(t + 0.12, 0.07, 'lowpass', 1300, 400, 1, 0.22 * vol); },
   slurp(vol = 1) { if (!ctx || !ok('slurp', 300)) return; const t = ctx.currentTime; nz(t, 0.18, 'bandpass', 700, 1500, 4, 0.25 * vol, 0.03); tone(t + 0.05, 0.1, 'sine', 500, 900, 0.05 * vol); },
   sniff(vol = 1) { if (!ctx || !ok('sniff', 300)) return; const t = ctx.currentTime; for (let i = 0; i < 3; i++) nz(t + i * 0.13, 0.1, 'highpass', 2500, 4000, 1, 0.18 * vol, 0.03); },
-  grow() { if (!ctx) return; const t = ctx.currentTime; [523, 659, 784, 1046].forEach((f, i) => tone(t + i * 0.1, 0.35, 'triangle', f, f, 0.16)); },
+  grow() { if (!ctx) return; const t = ctx.currentTime; tone(t, 0.7, 'sawtooth', 90, 260, 0.12); for (let i = 0; i < 4; i++) nz(t + 0.15 + i * 0.12, 0.05, 'highpass', 3000, 3000, 1, 0.2); }, // сервопривод + щелчки затворов
   // звуки леса: птицы днём, сверчки ночью
   ambient(night) {
     if (!ctx || !ok('amb', 1500) || Math.random() < 0.45) return; const t = ctx.currentTime;

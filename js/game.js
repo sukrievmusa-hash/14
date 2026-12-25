@@ -1,10 +1,10 @@
-// ЭРА ЯЩЕРОВ — выживание динозавров в браузере.
-// Вылупляешься детёнышем, ищешь еду и воду, растёшь до взрослого, охотишься или спасаешься от хищников.
+// СТАЛЬНАЯ ЭРА — выживание робо-ящеров в браузере.
+// Робо-ящер запускается прототипом, ищет энергию и охлаждение, апгрейдится до Прайма, дерётся или уходит от сильных.
 import * as THREE from 'three';
-import { SPECIES, SP_KEYS, STAGES, stageOf, scaleOf, massOf, statK, buildDino, animate, setHurt } from './dinos.js?v=5';
-import { World, height, depthAt, WATER_Y, MAP_R } from './world.js?v=5';
-import { connect } from './net.js?v=5';
-import { sfx, initAudio } from './sfx.js?v=5';
+import { SPECIES, SP_KEYS, STAGES, stageOf, scaleOf, massOf, statK, buildDino, animate, setHurt } from './dinos.js?v=6';
+import { World, height, depthAt, WATER_Y, MAP_R } from './world.js?v=6';
+import { connect } from './net.js?v=6';
+import { sfx, initAudio } from './sfx.js?v=6';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -39,7 +39,7 @@ ring.position.y = 20; ring.visible = false; scene.add(ring);
 let mode = localStorage.getItem('era_mode') || 'survive'; // survive | arena | room
 if (!['survive', 'arena', 'room'].includes(mode)) mode = 'survive';
 let roomCode = '';
-await boot(90, 'Готовлю динозавров…');
+await boot(90, 'Собираю роботов…');
 function onResize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', onResize);
 addEventListener('orientationchange', () => setTimeout(onResize, 300));
@@ -152,6 +152,7 @@ function gaitSpeeds(e) { const k = 0.6 + 0.4 * Math.min(1, e.g), S = e.S; return
 function move(e, dx, dz, mag, sprint, dt) {
   const S = e.S, sc = e.scale, [W, T, R] = gaitSpeeds(e);
   let want = 0, turnStep = 0;
+  if (e.latch) return tickLatch(e, dt);
   if (e.leap) return tickLeap(e, dt);
   if (e.charge > 0) { // таран/атака: летим вперёд, повернуть почти нельзя
     e.charge -= dt; want = R * 1.25; mag = 1;
@@ -242,11 +243,11 @@ const isFriend = (a, b) => a !== b && leaderOf(a) === leaderOf(b);
 const reachOf = a => a.S.reach * a.scale + 0.6;
 
 function attack(a, special) {
-  if (!a || a.isDead || a.leap || a.charge > 0) return;
+  if (!a || a.isDead || a.leap || a.latch || a.charge > 0) return;
   if (a.act && (a.act.k === 'bite' || a.act.k === 'spec') && a.act.t < a.act.d) return;
   if (special ? a.scd > 0 : a.cd > 0) return;
   const cost = special ? 22 : 7;
-  if (a.st < cost * 0.6) { if (a === me) toast('Нет сил — отдохни 💤'); return; }
+  if (a.st < cost * 0.6) { if (a === me) toast('Нет заряда — встань на ремонт 🛠'); return; }
   a.st -= cost; a.resting = false; a.feeding = null;
   const S = a.S;
   // автонаведение: доворачиваем к ближайшему врагу впереди
@@ -284,18 +285,9 @@ function resolveHit(a, special) {
   } else {
     targets = hitList(a, 'bite').slice(0, 1);
     if (special && a.sp === 'rex') { dmg *= 1.6; fr = 7; }
+    if (!special && a.sp === 'dryo') fr = 1.4; // шокер: приводы цели на миг слабеют
   }
   if (!targets.length) {
-    // промах — может, рыба? (хищники в воде)
-    if (S.diet === 'carn' && !special) {
-      const h = a.headPos();
-      if (depthAt(h.x, h.z) > 0.25 && Math.random() < 0.4) {
-        const val = 30 / (1 + a.mass / 150);
-        a.food = Math.min(100, a.food + val);
-        burst(h.x, WATER_Y + 0.2, h.z, 6, '#cfe8f5', 2, 3);
-        if (a === me) { toast(`🐟 Поймал рыбу! +${Math.round(val)}% еды`); sfx.chew(1); }
-      } else if (depthAt(h.x, h.z) > 0.25) burst(h.x, WATER_Y + 0.1, h.z, 4, '#cfe8f5', 2, 2);
-    }
     return;
   }
   for (const { e } of targets) hit(a, e, dmg, bleed, fr, special ? 1.5 : 0.5);
@@ -306,7 +298,8 @@ function hit(a, t, dmg, bleed, fr, knock) {
   const kk = knock * cl(a.mass / (t.mass + 1), 0.05, 3) * 3;
   const kx = dx / d * kk, kz = dz / d * kk;
   const hx = t.x - dx / d * t.radius() * 0.5, hz = t.z - dz / d * t.radius() * 0.5;
-  burst(hx, t.y + t.m.bodyY * t.scale, hz, 8 + Math.round(dmg / 30), '#a3121a', 2.5, 3, cl(t.scale, 0.5, 2));
+  burst(hx, t.y + t.m.bodyY * t.scale, hz, 6 + Math.round(dmg / 40), '#ffd34a', 3.5, 4, cl(t.scale, 0.5, 2));
+  burst(hx, t.y + t.m.bodyY * t.scale, hz, 3 + Math.round(dmg / 60), '#23201c', 1.6, 2, cl(t.scale, 0.5, 2));
   sfx.bite(Math.max(volAt(a), volAt(t)));
   if (a === me || t === me) shake = Math.max(shake, 0.12 + Math.min(0.3, dmg / 600));
   if (t.remote) { if (net) net.hit(t.peer, { d: dmg, b: bleed, f: fr, kx, kz, by: a.name, bs: a.sp }); t.hurtT = 0.12; return; }
@@ -314,12 +307,15 @@ function hit(a, t, dmg, bleed, fr, knock) {
 }
 function applyHit(t, dmg, bleed, fr, kx, kz, byName, bySp, attacker) {
   if (t.isDead) return;
+  // Щитоносец: удар спереди принимает бронированный щит (−45%)
+  const kl = Math.hypot(kx, kz);
+  if (t.S.frontArmor && kl > 0.01 && (kx * Math.sin(t.yaw) + kz * Math.cos(t.yaw)) / kl < -0.45) { dmg *= 1 - t.S.frontArmor; bleed *= 0.4; burst(t.x + Math.sin(t.yaw) * t.radius(), t.y + t.m.bodyY * t.scale * 1.2, t.z + Math.cos(t.yaw) * t.radius(), 6, '#9fe8ff', 3, 3); if (t === me) toast('🛡 Щит принял удар'); }
   t.hp -= dmg; t.bleed = Math.min(8, t.bleed + bleed); t.fracture = Math.max(t.fracture, fr);
   t.kx += kx; t.kz += kz; t.hurtT = 0.12; t.resting = false; t.feeding = null;
   t.lastAttacker = attacker || t.lastAttacker; t.lastHitT = NOW(); t.lastByName = byName || '';
-  if (t === me) { flashVignette(); lastHitBy = byName ? `${byName} (${SPECIES[bySp] ? SPECIES[bySp].name : ''})` : ''; if (fr) toast('🦴 Перелом! Ты хромаешь'); }
+  if (t === me) { flashVignette(); lastHitBy = byName ? `${byName} (${SPECIES[bySp] ? SPECIES[bySp].name : ''})` : ''; if (fr) toast(bySp === 'dryo' ? '⚡ Шок! Приводы на миг слабеют' : '⚙️ Привод повреждён — ты хромаешь'); }
   if (Math.random() < 0.5) sfx.hurt(pitchOf(t), volAt(t));
-  if (t.hp <= 0) kill(t, byName ? 'Убит: ' + byName : 'Погиб в бою');
+  if (t.hp <= 0) kill(t, byName ? 'Отключил: ' + byName : 'Разрушен в бою');
 }
 // таран: бьём первого, в кого врезались
 function chargeHit(a) {
@@ -327,8 +323,11 @@ function chargeHit(a) {
   const t = hitList(a, 'bite', -0.2)[0];
   if (!t) return;
   a.chargeHit = true; a.charge = Math.min(a.charge, 0.15);
-  const k = statK(a.g), m = a.sp === 'trike' ? 1.9 : 1.35;
-  hit(a, t.e, a.S.dmg * k * m, a.S.bleed * k, 0, 3);
+  const k = statK(a.g), v = a.spd / (gaitSpeeds(a)[2] || 1);
+  // импульс p = m·v: чем быстрее разогнался, тем сильнее удар и дальше отлетает цель
+  const m = a.sp === 'trike' ? 1.2 + 0.7 * cl(v, 0, 1.25) : 0.45 + 1.15 * cl(v, 0, 1.25);
+  hit(a, t.e, a.S.dmg * k * m, a.S.bleed * k, 0, 1.2 + 2.4 * cl(v, 0, 1.25));
+  if (a === me) toast(`💥 Таран на ${Math.round(a.spd * 3.6)} км/ч`);
   sfx.thud(Math.max(volAt(a), volAt(t.e)));
 }
 // прыжок дейнониха
@@ -340,6 +339,24 @@ function startLeap(a, target) {
   a.act = { k: 'spec', t: 0, d: 0.7 };
   sfx.whoosh(volAt(a));
 }
+function tickLatch(a, dt) {
+  const L = a.latch, t = L.e;
+  L.time -= dt; L.tick -= dt;
+  if (t.isDead || !(ents.has(t)) || L.time <= 0 || a.isDead) {
+    a.latch = null; const ang = t.yaw + PI * (0.7 + Math.random() * 0.6);
+    a.kx = Math.sin(ang) * 6; a.kz = Math.cos(ang) * 6; a.spd = 0; placeOnGround(a, dt); return;
+  }
+  const back = t.radius() * 0.35;
+  a.x = t.x - Math.sin(t.yaw) * back; a.z = t.z - Math.cos(t.yaw) * back; a.yaw = t.yaw; a.spd = 0;
+  a.y = (t.y || height(t.x, t.z)) + t.m.hip * t.scale * 0.95; a.slope = 0.35;
+  if (L.tick <= 0) {
+    L.tick = 0.5; const k = statK(a.g);
+    a.act = { k: 'bite', t: 0, d: 0.4, side: 1, done: true };
+    hit(a, t, a.S.dmg * k * 0.45, a.S.bleed * k * 0.6, 0, 0);
+    if (!t.remote) { const d = Math.min(t.food, 3); t.food -= d; a.food = Math.min(100, a.food + d * 1.5); }
+    else a.food = Math.min(100, a.food + 3);
+  }
+}
 function tickLeap(a, dt) {
   const L = a.leap; L.t += dt; const u = cl(L.t / L.d);
   a.x = L.fx + (L.tx - L.fx) * u; a.z = L.fz + (L.tz - L.fz) * u;
@@ -347,7 +364,11 @@ function tickLeap(a, dt) {
   if (u >= 1) {
     a.leap = null;
     const t = hitList(a, 'around', 0.8)[0];
-    if (t) { const k = statK(a.g); hit(a, t.e, a.S.dmg * k * 1.6, a.S.bleed * k * 2.2, 0, 0.6); }
+    if (t) {
+      const k = statK(a.g); hit(a, t.e, a.S.dmg * k * 1.2, a.S.bleed * k * 1.5, 0, 0.3);
+      // цепляется на спину: чем тяжелее цель относительно него, тем быстрее его стряхнут
+      if (!t.e.isDead) { a.latch = { e: t.e, time: cl(3.2 / (1 + t.e.mass / (a.mass * 25)), 0.6, 3.2), tick: 0.35 }; if (a === me) toast('🦾 Захват! Режу и откачиваю энергию'); if (t.e === me) toast('⚠️ На тебе Коготь — он сорвётся сам'); return; }
+    }
     placeOnGround(a, dt);
   }
 }
@@ -363,9 +384,9 @@ function tickVitals(e, dt) {
   e.water = Math.max(0, e.water - 100 / (8 * 60) * mult * ai * dt);
   const max = e.maxHP();
   let cause = '';
-  if (e.food <= 0) { e.hp -= max * 0.01 * dt; cause = 'Умер от голода'; }
-  if (e.water <= 0) { e.hp -= max * 0.013 * dt; cause = 'Умер от жажды'; }
-  if (e.bleed > 0.02) { e.hp -= max * e.bleed * 0.006 * dt; e.bleed = Math.max(0, e.bleed - (e.rest > 0.5 ? 0.35 : 0.08) * dt); cause = cause || 'Истёк кровью'; if (Math.random() < dt * e.bleed * 0.8) burst(e.x, e.y + 0.3, e.z, 1, '#8a0f14', 0.4, 0.5); }
+  if (e.food <= 0) { e.hp -= max * 0.01 * dt; cause = 'Села батарея'; }
+  if (e.water <= 0) { e.hp -= max * 0.013 * dt; cause = 'Перегрев: нет охлаждения'; }
+  if (e.bleed > 0.02) { e.hp -= max * e.bleed * 0.006 * dt; e.bleed = Math.max(0, e.bleed - (e.rest > 0.5 ? 0.35 : 0.08) * dt); cause = cause || 'Вытекло всё масло'; if (Math.random() < dt * e.bleed * 0.8) burst(e.x, e.y + 0.3, e.z, 1, '#1d1a16', 0.4, 0.5); }
   if (e.food > 35 && e.water > 35 && e.bleed < 0.05 && !(mode !== 'survive' && e === me && e.rest < 0.5)) e.hp = Math.min(max, e.hp + max * (e.rest > 0.5 ? 0.022 : 0.004) * dt);
   e.fracture = Math.max(0, e.fracture - dt * (e.rest > 0.5 ? 2 : 1));
   // рост — только если сыт и напоён
@@ -373,14 +394,14 @@ function tickVitals(e, dt) {
     const before = stageOf(e.g), frac = e.hp / max;
     e.g = Math.min(1, e.g + dt / (e.S.grow * 60));
     e.hp = frac * e.maxHP();
-    if (e === me && stageOf(e.g) !== before) { sfx.grow(); toast(`⬆️ Ты вырос: ${STAGES[stageOf(e.g)]}!`); }
+    if (e === me && stageOf(e.g) !== before) { sfx.grow(); toast(`⬆️ Апгрейд: ${STAGES[stageOf(e.g)]}!`); }
   }
-  if (e.hp <= 0) kill(e, (e === me && lastHitBy && NOW() - me.lastHitT < 15000) ? 'Убит: ' + lastHitBy : cause || 'Погиб');
+  if (e.hp <= 0) kill(e, (e === me && lastHitBy && NOW() - me.lastHitT < 15000) ? 'Отключил: ' + lastHitBy : cause || 'Системы отключены');
 }
 
 function kill(t, cause) {
   if (t.isDead) return;
-  t.isDead = true; t.hp = 0; t.spd = 0; t.act = null; t.charge = 0; t.leap = null; t.feeding = null; t.resting = false;
+  t.isDead = true; t.hp = 0; t.spd = 0; t.act = null; t.charge = 0; t.leap = null; t.latch = null; t.feeding = null; t.resting = false;
   sfx.hurt(pitchOf(t) * 0.8, volAt(t));
   const c = makeCarcass(t);
   if (t !== me && me && !me.isDead && t.lastAttacker === me && !t.remote) { me.kills = (me.kills || 0) + 1; if (mode !== 'survive') toast(`⚔️ Победа! Всего: ${me.kills}`); }
@@ -465,7 +486,7 @@ function doCall(e) {
       setTimeout(() => { if (!b.isDead && ents.has(b)) doCall(b); }, 700 + Math.random() * 900);
       if (b.leader !== me && packSize() + joined < 4 && b.state !== 'hunt') { b.leader = me; b.leaderAI = null; joined++; }
     }
-    if (joined) setTimeout(() => toast(`🤝 К стае присоединились: ${joined}`), 1500);
+    if (joined) setTimeout(() => toast(`🤝 К отряду присоединились: ${joined}`), 1500);
   }
 }
 const packSize = () => { let n = 0; for (const b of ents) if (b.ai && !b.isDead && b.leader === me) n++; return n; };
@@ -747,13 +768,13 @@ function toggleFeed() {
   if (mode !== 'survive') return;
   if (me.feeding) { stopFeeding(me, ''); return; }
   const F = feedTarget(me);
-  if (!F) { toast(me.S.diet === 'carn' ? 'Рядом нет туши или воды. Нюхай 👃' : 'Рядом нет растений или воды. Нюхай 👃'); return; }
+  if (!F) { toast(me.S.diet === 'carn' ? 'Рядом нет лома или воды. Сканируй 📡' : 'Рядом нет кристаллов или воды. Сканируй 📡'); return; }
   me.resting = false; me.feeding = F;
 }
 function toggleRest() {
-  if (me.swim) { toast('В воде не лечь'); return; }
+  if (me.swim) { toast('В воде ремонт нельзя'); return; }
   me.resting = !me.resting; me.feeding = null;
-  if (me.resting) toast('💤 Отдых: быстрее лечишься и копишь силы');
+  if (me.resting) toast('🛠 Ремонт: чинишь корпус, течь масла и копишь заряд');
 }
 function updatePlayer(dt) {
   let ix = 0, iy = 0;
@@ -784,10 +805,10 @@ function smell() {
   if (w) marks.push({ x: w[0], z: w[1], icon: '💧', cls: 'water', t });
   if (me.S.diet === 'carn') {
     const cs = world.carcasses.filter(c => c.active && c.meat > 0).map(c => ({ c, d: Math.hypot(c.x - me.x, c.z - me.z) })).filter(o => o.d < R * 2).sort((a, b) => a.d - b.d).slice(0, 4);
-    for (const { c } of cs) marks.push({ x: c.x, z: c.z, icon: '🍖', cls: 'food', t });
+    for (const { c } of cs) marks.push({ x: c.x, z: c.z, icon: '🔩', cls: 'food', t });
   } else {
     const ps = world.near(world.pgrid, me.x, me.z, R * 0.8, p => p.food > 0.4).map(p => ({ p, d: Math.hypot(p.x - me.x, p.z - me.z) })).sort((a, b) => a.d - b.d).slice(0, 4);
-    for (const { p } of ps) marks.push({ x: p.x, z: p.z, icon: '🌿', cls: 'food', t });
+    for (const { p } of ps) marks.push({ x: p.x, z: p.z, icon: '💎', cls: 'food', t });
   }
   for (const e of ents) {
     if (e === me || e.isDead || dist(e, me) > R) continue;
@@ -796,7 +817,7 @@ function smell() {
     marks.push({ x: e.x, z: e.z, ent: e, icon: e.S.emoji, cls: danger ? 'danger' : friend ? 'friend' : 'prey', t, label: e.S.name });
   }
   const n = marks.length - 1;
-  toast(`👃 Учуял: ${n > 0 ? n + ' запах(ов)' : 'ничего'}${w ? ', вода рядом' : ''}`);
+  toast(`📡 Сканер: ${n > 0 ? n + ' сигнал(ов)' : 'пусто'}${w ? ', вода рядом' : ''}`);
 }
 const _v3 = new THREE.Vector3();
 function drawMarks() {
@@ -870,14 +891,14 @@ function updateHud() {
   $('v-fd').classList.toggle('low', me.food < 20); $('v-wt').classList.toggle('low', me.water < 20);
   const st = stageOf(me.g);
   $('stage').textContent = `${me.S.emoji} ${me.S.name} · ${STAGES[st]}`;
-  $('gr-txt').textContent = me.g >= 1 ? 'Взрослый ★' : `Рост ${Math.floor(me.g * 100)}%`;
+  $('gr-txt').textContent = me.g >= 1 ? 'Прайм ★' : `Апгрейд ${Math.floor(me.g * 100)}%`;
   setBar('gr-f', me.g * 100);
-  $('gr-hint').textContent = me.g < 1 && (me.food <= 25 || me.water <= 25) ? '⏸ голоден — не растёшь' : '';
+  $('gr-hint').textContent = me.g < 1 && (me.food <= 25 || me.water <= 25) ? '⏸ мало энергии или перегрев — апгрейд стоит' : '';
   const st2 = [];
-  if (me.bleed > 0.05) st2.push('🩸 Кровотечение');
-  if (me.fracture > 0) st2.push('🦴 Перелом');
+  if (me.bleed > 0.05) st2.push('🛢 Течь масла');
+  if (me.fracture > 0) st2.push('⚙️ Привод повреждён');
   if (me.swim) st2.push('🌊 Плывёшь');
-  if (me.resting) st2.push('💤 Отдых');
+  if (me.resting) st2.push('🛠 Ремонт');
   const ps = packSize(); if (ps) st2.push(`🤝 Стая: ${ps}`);
   $('status').textContent = st2.join(' · ');
   // кнопка «Есть/Пить» появляется рядом с едой или водой
@@ -885,7 +906,7 @@ function updateHud() {
   feedHint = F;
   const fb = $('b-feed');
   fb.classList.toggle('hidden', !F);
-  if (F) { fb.querySelector('span').textContent = me.feeding ? '✋' : F.k === 'drink' ? '💧' : me.S.diet === 'carn' ? '🍖' : '🌿'; fb.querySelector('small').textContent = me.feeding ? 'Хватит' : F.k === 'drink' ? 'Пить' : 'Есть'; }
+  if (F) { fb.querySelector('span').textContent = me.feeding ? '✋' : F.k === 'drink' ? '💧' : me.S.diet === 'carn' ? '🔩' : '💎'; fb.querySelector('small').textContent = me.feeding ? 'Хватит' : F.k === 'drink' ? 'Остыть' : 'Зарядка'; }
   $('b-rest').classList.toggle('on', me.resting);
   $('b-sp').classList.toggle('cd', me.scd > 0);
   $('sp-cd').textContent = me.scd > 0 ? Math.ceil(me.scd) : '';
@@ -974,8 +995,8 @@ roomCode = cleanCode(localStorage.getItem('era_room')) || newCode();
 }
 $('nick').value = localStorage.getItem('era_nick') || '';
 const MODE_NOTE = {
-  survive: 'Вылупись детёнышем, ищи еду и воду, расти. Большой мир, дикие динозавры.',
-  arena: 'Все сразу взрослые, без голода. Только бой на арене — с другими игроками и ботами. Если людей нет, арену заполнят боты.',
+  survive: 'Запустись прототипом, ищи энергию и воду для охлаждения, апгрейдись. Большой мир, дикие робо-ящеры.',
+  arena: 'Все сразу Праймы, без разряда. Только бой на арене — с другими игроками и ботами. Если людей нет, арену заполнят боты.',
   room: 'Только живые игроки, без ботов. Отправь код или ссылку друзьям — и сразитесь на арене.',
 };
 const PREVIEW_AT = (() => { for (let r = 30; r < 200; r += 7) for (let a = 0; a < 16; a++) { const x = 95 + Math.cos(a) * r * 0.4, z = -105 + Math.sin(a) * r * 0.4 + 40; if (height(x, z) > WATER_Y + 0.8 && height(x, z) < 6) return [x, z]; } return [60, -40]; })();
@@ -989,7 +1010,7 @@ function setPreview(sp) {
 function renderCards() {
   $('cards').innerHTML = SP_KEYS.map(k => {
     const S = SPECIES[k];
-    return `<button class="card ${k === chosen ? 'sel' : ''}" data-k="${k}"><span class="em">${S.emoji}</span><b>${S.name}</b><small class="${S.diet}">${S.diet === 'carn' ? '🥩 Хищник' : '🌿 Травоядный'}</small></button>`;
+    return `<button class="card ${k === chosen ? 'sel' : ''}" data-k="${k}"><span class="em">${S.emoji}</span><b>${S.name}</b><small class="${S.diet}">${S.diet === 'carn' ? '🔩 Сборщик лома' : '💎 Кристальный'}</small></button>`;
   }).join('');
   const S = SPECIES[chosen];
   const bar = (label, v) => `<div class="stat"><span>${label}</span><i><b style="width:${Math.round(cl(v) * 100)}%"></b></i></div>`;
@@ -1003,7 +1024,7 @@ function renderCards() {
   $('room-code').value = roomCode;
   $('net-seg').classList.toggle('hidden', mode === 'room');
   $('m-online').classList.toggle('on', online); $('m-solo').classList.toggle('on', !online);
-  $('play').textContent = mode === 'survive' ? '🥚 ВЫЛУПИТЬСЯ' : '⚔️ В БОЙ';
+  $('play').textContent = mode === 'survive' ? '⚙️ ЗАПУСТИТЬ' : '⚔️ В БОЙ';
   const save = mode === 'survive' ? loadSave() : null;
   $('continue').classList.toggle('hidden', !save);
   if (save) $('continue').innerHTML = `▶ Продолжить: ${SPECIES[save.sp].emoji} ${SPECIES[save.sp].name} · ${STAGES[stageOf(save.g)]} ${Math.floor(save.g * 100)}%`;
@@ -1075,13 +1096,13 @@ function startGame(sv) {
   if (mode !== 'room') for (let i = 0; i < (arena ? 4 : 5); i++) spawnGroup(true);
   playing = true; lifeStart = NOW(); document.body.classList.add('playing');
   $('atk-name').textContent = me.S.atk; $('sp-name').textContent = me.S.spec;
-  $('b-atk').querySelector('span').textContent = { rex: '🦷', carno: '🦷', deino: '🗡️', trike: '🔱', stego: '🌵', dryo: '🦶' }[me.sp];
+  $('b-atk').querySelector('span').textContent = { rex: '🦷', carno: '🦷', deino: '🗡️', trike: '🔱', stego: '⚙️', dryo: '⚡' }[me.sp];
   $('b-invite').classList.toggle('hidden', mode !== 'room');
   $('hud').classList.remove('hidden'); $('menu').classList.add('hidden');
   marks.length = 0; calls.length = 0;
   if (wantNet) startNet(); else setNet('🏝 Один');
-  toast(sv ? 'С возвращением!' : arena ? (mode === 'room' ? `👥 Комната ${roomCode}: жди друзей и дерись` : '⚔️ Арена! Побеждай других') : `Ты вылупился! Найди воду 💧 и еду ${me.S.diet === 'carn' ? '🍖' : '🌿'}`);
-  if (mode === 'survive') setTimeout(() => { if (me && !me.isDead && !sv) toast('👃 Нюхай, чтобы найти воду и еду. Ешь и пей — так растёшь'); }, 4500);
+  toast(sv ? 'С возвращением!' : arena ? (mode === 'room' ? `👥 Комната ${roomCode}: жди друзей и дерись` : '⚔️ Арена! Побеждай других') : `Система запущена! Найди воду 💧 и энергию ${me.S.diet === 'carn' ? '🔩' : '💎'}`);
+  if (mode === 'survive') setTimeout(() => { if (me && !me.isDead && !sv) toast('📡 Сканируй, чтобы найти воду и энергию. Заряжайся и остывай — так идёт апгрейд'); }, 4500);
 }
 let lifeStart = 0;
 function showDeath() {
@@ -1089,7 +1110,7 @@ function showDeath() {
   playing = false; document.body.classList.remove('playing');
   const mins = Math.floor((NOW() - lifeStart) / 60000), secs = Math.floor((NOW() - lifeStart) / 1000) % 60;
   $('death-by').textContent = deathCause;
-  $('death-stats').innerHTML = mode === 'survive' ? `Прожил: <b>${mins} мин ${secs} с</b><br>Достиг: <b>${STAGES[stageOf(me.g)]}</b> (${Math.floor(me.g * 100)}%)` : `Прожил: <b>${mins} мин ${secs} с</b><br>Побед: <b>${me.kills | 0}</b>`;
+  $('death-stats').innerHTML = mode === 'survive' ? `Проработал: <b>${mins} мин ${secs} с</b><br>Достиг: <b>${STAGES[stageOf(me.g)]}</b> (${Math.floor(me.g * 100)}%)` : `Проработал: <b>${mins} мин ${secs} с</b><br>Побед: <b>${me.kills | 0}</b>`;
   $('hud').classList.add('hidden'); $('death').classList.remove('hidden');
   me = null;
 }
@@ -1156,9 +1177,9 @@ function frame() {
 function separate() {
   const list = [...ents];
   for (let i = 0; i < list.length; i++) {
-    const a = list[i]; if (a.isDead || a.leap) continue;
+    const a = list[i]; if (a.isDead || a.leap || a.latch) continue;
     for (let j = i + 1; j < list.length; j++) {
-      const b = list[j]; if (b.isDead || b.leap) continue;
+      const b = list[j]; if (b.isDead || b.leap || b.latch) continue;
       const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = (a.radius() + b.radius()) * 0.55;
       if (d < m && d > 0.001) {
         const push = (m - d), wa = b.mass / (a.mass + b.mass), wb = 1 - wa;

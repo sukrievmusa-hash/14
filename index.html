@@ -3,13 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1a1712">
+<meta name="theme-color" content="#15181c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>ЭРА ЯЩЕРОВ — выживание динозавров</title>
+<title>СТАЛЬНАЯ ЭРА — выживание робо-ящеров</title>
 <meta name="description" content="3D-игра про выживание динозавров в браузере: вылупись детёнышем, найди еду и воду, вырасти и выживи. Онлайн, на телефоне и компьютере.">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 { "imports": {
@@ -25,7 +27,7 @@
 <div id="smell-fx"></div>
 <div id="marks"></div>
 
-<div id="loading"><div class="logo">ЭРА <span>ЯЩЕРОВ</span></div>
+<div id="loading"><div class="logo">СТАЛЬНАЯ <span>ЭРА</span></div>
   <div class="lbar"><div id="lfill"></div></div>
   <div id="lpct">0%</div><p id="ltxt">Начинаю загрузку…</p>
   <p id="lerr" class="hidden"></p></div>
@@ -34,11 +36,11 @@
 <div id="hud" class="hidden">
   <div id="vitals">
     <div id="stage">—</div>
-    <div class="vb" id="v-hp"><i>❤️</i><div class="bar"><div id="hp-f" class="f hp"></div></div></div>
+    <div class="vb" id="v-hp"><i>🛡</i><div class="bar"><div id="hp-f" class="f hp"></div></div></div>
     <div class="vb" id="v-st"><i>⚡</i><div class="bar"><div id="st-f" class="f st"></div></div></div>
-    <div class="vb" id="v-fd"><i>🍖</i><div class="bar"><div id="fd-f" class="f fd"></div></div></div>
-    <div class="vb" id="v-wt"><i>💧</i><div class="bar"><div id="wt-f" class="f wt"></div></div></div>
-    <div class="vb gr"><i>🥚</i><div class="bar"><div id="gr-f" class="f gr"></div><span id="gr-txt"></span></div></div>
+    <div class="vb" id="v-fd"><i>🔋</i><div class="bar"><div id="fd-f" class="f fd"></div></div></div>
+    <div class="vb" id="v-wt"><i>❄️</i><div class="bar"><div id="wt-f" class="f wt"></div></div></div>
+    <div class="vb gr"><i>⚙️</i><div class="bar"><div id="gr-f" class="f gr"></div><span id="gr-txt"></span></div></div>
     <div id="gr-hint"></div>
     <div id="status"></div>
   </div>
@@ -56,15 +58,15 @@
   <div id="joy"><div id="knob"></div></div>
   <div id="joy-hint">👆 Води пальцем здесь,<br>чтобы идти</div>
   <div id="btns">
-    <button id="b-feed" class="btn mid feed hidden"><span>🍖</span><small>Есть</small></button>
-    <button id="b-smell" class="btn small"><span>👃</span><small>Нюх</small></button>
-    <button id="b-call" class="btn small"><span>📣</span><small>Зов</small></button>
-    <button id="b-rest" class="btn small"><span>💤</span><small>Лечь</small></button>
+    <button id="b-feed" class="btn mid feed hidden"><span>🔋</span><small>Зарядка</small></button>
+    <button id="b-smell" class="btn small"><span>📡</span><small>Сканер</small></button>
+    <button id="b-call" class="btn small"><span>📶</span><small>Сигнал</small></button>
+    <button id="b-rest" class="btn small"><span>🛠</span><small>Ремонт</small></button>
     <button id="b-run" class="btn small"><span>💨</span><small>Бег</small></button>
     <button id="b-sp" class="btn mid"><span>⚡</span><small id="sp-name">Спец</small><em id="sp-cd"></em></button>
-    <button id="b-atk" class="btn big"><span>🦷</span><small id="atk-name">Укус</small></button>
+    <button id="b-atk" class="btn big"><span>🦷</span><small id="atk-name">Атака</small></button>
   </div>
-  <div id="keys-hint">WASD — идти · Shift — бег · Пробел/клик — атака · E — спецприём · F — есть/пить · R — нюх · Q — зов · C — лечь · M — карта · колесо — приблизить</div>
+  <div id="keys-hint">WASD — идти · Shift — бег · Пробел/клик — атака · E — спецприём · F — зарядка/охлаждение · R — сканер · Q — сигнал · C — ремонт · M — карта · колесо — приблизить</div>
 </div>
 
 <!-- Карта -->
@@ -74,15 +76,15 @@
 <div id="menu">
   <div class="panel">
     <div class="head">
-      <h1>ЭРА <span>ЯЩЕРОВ</span></h1>
-      <p class="sub">Вылупись. Найди еду и воду. Вырасти. Выживи.</p>
+      <h1>СТАЛЬНАЯ <span>ЭРА</span></h1>
+      <p class="sub">Запустись. Найди энергию и воду. Апгрейдись. Выживи.</p>
     </div>
     <button id="continue" class="hidden"></button>
     <div id="cards"></div>
     <div id="desc"></div>
     <div class="modes">
-      <button class="mode" data-m="survive">🌿 <b>Выживание</b><small>Расти с детёныша</small></button>
-      <button class="mode" data-m="arena">⚔️ <b>Прайм-арена</b><small>Все взрослые, бой</small></button>
+      <button class="mode" data-m="survive">🌿 <b>Выживание</b><small>С прототипа до Прайма</small></button>
+      <button class="mode" data-m="arena">⚔️ <b>Прайм-арена</b><small>Все Праймы, бой</small></button>
       <button class="mode" data-m="room">👥 <b>Комната</b><small>С друзьями</small></button>
     </div>
     <p id="mode-note"></p>
@@ -96,7 +98,8 @@
       <input id="nick" maxlength="14" placeholder="Твоё имя" autocomplete="off" enterkeyhint="done">
       <div class="seg" id="net-seg"><button id="m-online">🌐 Онлайн</button><button id="m-solo">🏝 Один</button></div>
     </div>
-    <button id="play">🥚 ВЫЛУПИТЬСЯ</button>
+    <button id="play">⚙️ ЗАПУСТИТЬ</button>
+    <button id="install" class="hidden">📲 Установить как приложение</button>
     <p class="tiny">Без регистрации. Прогресс сохраняется на этом устройстве. <a href="mech/">⚙️ Старая игра: МЕХАЗАВРЫ</a></p>
   </div>
 </div>
@@ -104,11 +107,11 @@
 <!-- Смерть -->
 <div id="death" class="hidden">
   <div class="panel small">
-    <h2>☠️ Ты погиб</h2>
+    <h2>🔌 Системы отключены</h2>
     <p id="death-by"></p>
     <div id="death-stats"></div>
-    <button id="again">🥚 Новая жизнь</button>
-    <button id="to-menu" class="ghost">Выбрать другого динозавра</button>
+    <button id="again">⚙️ Собрать заново</button>
+    <button id="to-menu" class="ghost">Выбрать другого робота</button>
   </div>
 </div>
 
@@ -135,8 +138,19 @@ try {
   if (rd) { let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.length; window.__boot(2 + 58 * Math.min(1, got / TOTAL)); } }
   else await r.arrayBuffer();
   await window.__boot(60, 'Загружаю игру…');
-  await import('./js/game.js?v=5');
+  await import('./js/game.js?v=6');
 } catch (e) { fail((e && e.message || e) + ' | ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 2).join(' ') : '') + ' | ' + navigator.userAgent.slice(0, 120)); }
+</script>
+<script>
+// PWA: офлайн-кэш и кнопка «Установить»
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+let deferredInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; document.getElementById('install').classList.remove('hidden'); });
+document.getElementById('install').addEventListener('click', async () => {
+  if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; document.getElementById('install').classList.add('hidden'); }
+});
+addEventListener('appinstalled', () => document.getElementById('install').classList.add('hidden'));
+if (/iphone|ipad/i.test(navigator.userAgent) && !navigator.standalone) { const b = document.getElementById('install'); b.classList.remove('hidden'); b.onclick = () => alert('iPhone: нажми «Поделиться» → «На экран Домой»'); }
 </script>
 </body>
 </html>
